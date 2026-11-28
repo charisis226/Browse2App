@@ -154,8 +154,17 @@ public class MainActivity extends AppCompatActivity {
                         || "data".equals(sch) || "javascript".equals(sch)) {
                     return false;
                 }
+                // 안전한 스킴만 외부 앱으로 연다 (intent:, content: 등은 차단)
+                if (!"mailto".equals(sch) && !"tel".equals(sch)
+                        && !"sms".equals(sch) && !"geo".equals(sch)) {
+                    return true;
+                }
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    Intent i = new Intent(Intent.ACTION_VIEW, u);
+                    i.addCategory(Intent.CATEGORY_BROWSABLE);
+                    i.setComponent(null);
+                    i.setSelector(null);
+                    startActivity(i);
                 } catch (Exception ignored) {
                     // 처리할 앱이 없으면 무시
                 }
@@ -181,7 +190,11 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                if (config.ignoreSsl()) {
+                String errHost = Uri.parse(error.getUrl()).getHost();
+                Config.Profile ap = config.activeProfile();
+                boolean sameHost = ap != null && errHost != null
+                        && errHost.equalsIgnoreCase(ap.host.trim());
+                if (config.ignoreSsl() && sameHost) {
                     handler.proceed();
                 } else {
                     sslFailed = true;
