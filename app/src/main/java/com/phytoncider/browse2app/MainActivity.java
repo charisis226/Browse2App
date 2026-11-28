@@ -335,6 +335,15 @@ public class MainActivity extends AppCompatActivity {
         }
         menuButton.setVisibility(fs ? View.VISIBLE : View.GONE);
         hamburgerButton.setVisibility(fs ? View.VISIBLE : View.GONE);
+        // 전체화면에서는 카메라 구멍 영역까지 화면을 쓰고, 일반 모드에서는 그 아래부터 그린다.
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = fs
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            getWindow().setAttributes(lp);
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(getWindow().getDecorView());
     }
 
     // ---- 앱 잠금 ----

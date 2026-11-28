@@ -7,8 +7,10 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -82,11 +84,17 @@ final class EdgeInsets {
         c.setAppearanceLightNavigationBars(!night);
 
         ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
-            int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+            // 전체화면에서는 카메라 구멍(컷아웃) 영역까지 화면을 쓰므로 컷아웃 여백은 뺀다.
+            boolean drawIntoCutout = Build.VERSION.SDK_INT >= 28
+                    && activity.getWindow().getAttributes().layoutInDisplayCutoutMode
+                    == WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            int types = WindowInsetsCompat.Type.systemBars()
+                    | (drawIntoCutout ? 0 : WindowInsetsCompat.Type.displayCutout());
             Insets bars = insets.getInsets(types);
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
-            bg.setTop(bars.top);
+            // 파란 띠는 실제 상태바가 보일 때만 그린다. (컷아웃 여백에는 칠하지 않는다.)
+            bg.setTop(insets.getInsets(WindowInsetsCompat.Type.statusBars()).top);
 
             // 이미 여백으로 처리했으니 자식에게는 해당 값만 비우고 나머지는 그대로 넘긴다.
             return new WindowInsetsCompat.Builder(insets)
