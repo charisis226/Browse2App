@@ -59,6 +59,7 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         EdgeInsets.apply(this);
+        setSupportActionBar(findViewById(R.id.toolbar));
         config = new Config(this);
 
         if (getSupportActionBar() != null) {

@@ -77,6 +77,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         EdgeInsets.apply(this);
+        setSupportActionBar(findViewById(R.id.toolbar));
         config = new Config(this);
 
         webView = findViewById(R.id.webview);

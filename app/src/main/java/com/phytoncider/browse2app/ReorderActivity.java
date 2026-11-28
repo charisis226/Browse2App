@@ -33,6 +33,7 @@ public class ReorderActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_reorder);
         EdgeInsets.apply(this);
+        setSupportActionBar(findViewById(R.id.toolbar));
         setTitle(R.string.reorder_title);
         if (getSupportActionBar() != null) getSupportActionBar().setDisplayHomeAsUpEnabled(true);
 
