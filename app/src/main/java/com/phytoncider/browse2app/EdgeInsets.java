@@ -2,11 +2,16 @@ package com.phytoncider.browse2app;
 
 import android.app.Activity;
 import android.content.res.Configuration;
-import android.view.Gravity;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.util.TypedValue;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -19,6 +24,10 @@ import androidx.core.view.WindowInsetsControllerCompat;
  * - 일반 모드: 상태바(시계·배터리) 아래에서 액션바가 시작되고, 그 아래에 웹 화면이 나온다.
  * - 전체화면 모드: 시스템 바가 숨겨지므로 여백이 0이 되어 화면 전체를 쓴다.
  * - 키보드가 올라오면 그만큼 아래 여백이 늘어 입력칸/버튼이 가려지지 않는다.
+ *
+ * 주의: 여백을 준 뒤 insets 를 "소비"해 버리면 AppCompat 이 내용을 액션바 아래로 밀어 주는
+ * 계산(fitSystemWindows)이 아예 실행되지 않아 내용이 액션바 뒤로 들어간다.
+ * 그래서 시스템 바 값만 0으로 비운 insets 를 자식에게 그대로 전달한다.
  */
 final class EdgeInsets {
 
@@ -26,15 +35,44 @@ final class EdgeInsets {
 
     private EdgeInsets() {}
 
+    /** 창 배경: 기본 배경색 위에, 상태바 높이만큼 위쪽에 파란 띠를 그린다. */
+    private static final class Background extends Drawable {
+        private final Paint base = new Paint();
+        private final Paint bar = new Paint();
+        private int top;
+
+        Background(int baseColor) {
+            base.setColor(baseColor);
+            bar.setColor(STATUS_BAR_COLOR);
+        }
+
+        void setTop(int top) {
+            if (this.top != top) {
+                this.top = top;
+                invalidateSelf();
+            }
+        }
+
+        @Override
+        public void draw(@NonNull Canvas c) {
+            android.graphics.Rect r = getBounds();
+            c.drawRect(r, base);
+            if (top > 0) c.drawRect(r.left, r.top, r.right, r.top + top, bar);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+
     static void apply(Activity activity) {
         View decor = activity.getWindow().getDecorView();
         WindowCompat.setDecorFitsSystemWindows(activity.getWindow(), false);
 
-        // 상태바 영역을 액션바와 어울리는 색으로 칠하는 띠
-        final View scrim = new View(activity);
-        scrim.setBackgroundColor(STATUS_BAR_COLOR);
-        ((ViewGroup) decor).addView(scrim, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.TOP));
+        TypedValue tv = new TypedValue();
+        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, tv, true);
+        final Background bg = new Background(tv.data);
+        activity.getWindow().setBackgroundDrawable(bg);
 
         // 상태바 아이콘은 밝게(파란 띠 위), 내비게이션 바 아이콘은 테마에 맞게
         boolean night = (activity.getResources().getConfiguration().uiMode
@@ -44,23 +82,18 @@ final class EdgeInsets {
         c.setAppearanceLightNavigationBars(!night);
 
         ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
-            Insets bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+            Insets bars = insets.getInsets(types);
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            bg.setTop(bars.top);
 
-            // FrameLayout 은 자식을 패딩 안쪽에 배치하므로, 음수 마진으로 화면 맨 위(상태바 자리)에 붙인다.
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) scrim.getLayoutParams();
-            if (lp.height != bars.top || lp.topMargin != -bars.top
-                    || lp.leftMargin != -bars.left || lp.rightMargin != -bars.right) {
-                lp.height = bars.top;
-                lp.topMargin = -bars.top;
-                lp.leftMargin = -bars.left;
-                lp.rightMargin = -bars.right;
-                scrim.setLayoutParams(lp);
-            }
-            // 여기서 모두 처리했으므로 자식 뷰가 같은 여백을 또 적용하지 않게 한다.
-            return WindowInsetsCompat.CONSUMED;
+            // 이미 여백으로 처리했으니 자식에게는 해당 값만 비우고 나머지는 그대로 넘긴다.
+            return new WindowInsetsCompat.Builder(insets)
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .build();
         });
         ViewCompat.requestApplyInsets(decor);
     }
