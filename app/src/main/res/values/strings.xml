@@ -11,8 +11,7 @@
     <string name="profile_add">+ 새 사이트 추가</string>
     <string name="btn_delete">삭제</string>
     <string name="delete_title">사이트 삭제</string>
-    <string name="delete_msg">'%1$s' 사이트를 삭제할까요?
-삭제하면 되돌릴 수 없습니다.</string>
+    <string name="delete_msg">‘%1$s’ 사이트를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.</string>
     <string name="deleted_toast">삭제했습니다.</string>
     <string name="label_name">사이트 이름 (예: 집 서버)</string>
     <string name="label_https">HTTPS 사용 (끄면 HTTP)</string>
