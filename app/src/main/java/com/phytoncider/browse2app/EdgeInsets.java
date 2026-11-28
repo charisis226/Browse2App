@@ -49,9 +49,14 @@ final class EdgeInsets {
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
             v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
 
-            ViewGroup.LayoutParams lp = scrim.getLayoutParams();
-            if (lp.height != bars.top) {
+            // FrameLayout 은 자식을 패딩 안쪽에 배치하므로, 음수 마진으로 화면 맨 위(상태바 자리)에 붙인다.
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) scrim.getLayoutParams();
+            if (lp.height != bars.top || lp.topMargin != -bars.top
+                    || lp.leftMargin != -bars.left || lp.rightMargin != -bars.right) {
                 lp.height = bars.top;
+                lp.topMargin = -bars.top;
+                lp.leftMargin = -bars.left;
+                lp.rightMargin = -bars.right;
                 scrim.setLayoutParams(lp);
             }
             // 여기서 모두 처리했으므로 자식 뷰가 같은 여백을 또 적용하지 않게 한다.
