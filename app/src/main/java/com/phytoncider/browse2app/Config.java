@@ -122,7 +122,10 @@ public class Config {
             Profile p = Profile.fromJson(arr.getJSONObject(i));
             p.name = p.name.trim();
             p.host = p.host.trim();
-            if (p.host.isEmpty()) continue;
+            // 호스트 칸에 경로·계정·공백 등이 섞인 항목은 거른다.
+            if (p.host.isEmpty() || p.host.matches(".*[\\s/@?#\\\\].*")) continue;
+            // 보안: 파일로 들어온 '인증서 오류 무시'는 신뢰하지 않고 항상 끈다.
+            p.ignoreSsl = false;
             if (!"https".equals(p.scheme)) p.scheme = "http";
             String port = p.port.trim();
             if (!port.isEmpty()) {
