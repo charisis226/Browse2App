@@ -26,6 +26,7 @@ public class ReorderActivity extends AppCompatActivity {
     private RecyclerView recycler;
     private ItemTouchHelper helper;
     private Adapter adapter;
+    private List<Config.Profile> original; // 열었을 때의 순서 (바뀌었는지 비교용)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,6 +44,7 @@ public class ReorderActivity extends AppCompatActivity {
             return;
         }
         activeRef = list.get(config.activeIndex());
+        original = new java.util.ArrayList<>(list);
 
         recycler = findViewById(R.id.reorder_list);
         recycler.setLayoutManager(new LinearLayoutManager(this));
@@ -80,17 +82,51 @@ public class ReorderActivity extends AppCompatActivity {
                 super.clearView(rv, vh);
                 vh.itemView.setAlpha(1f);
                 vh.itemView.setElevation(0f);
-                // 놓는 순간 저장하고 번호를 다시 매긴다.
-                config.saveProfiles(list, Math.max(0, list.indexOf(activeRef)));
+                // 놓으면 번호를 다시 매긴다. (저장은 「저장」 버튼을 눌러야 된다.)
                 rv.post(() -> adapter.notifyDataSetChanged());
             }
         });
         helper.attachToRecyclerView(recycler);
+
+        findViewById(R.id.btn_reorder_save).setOnClickListener(v -> saveAndFinish());
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                leave();
+            }
+        });
+    }
+
+    private boolean changed() {
+        return !list.equals(original);
+    }
+
+    private void saveAndFinish() {
+        if (changed()) {
+            config.saveProfiles(list, Math.max(0, list.indexOf(activeRef)));
+            Toast.makeText(this, R.string.reorder_saved, Toast.LENGTH_SHORT).show();
+        }
+        finish();
+    }
+
+    /** 순서가 바뀌었는데 저장하지 않았다면 확인을 받고 나간다. */
+    private void leave() {
+        if (!changed()) {
+            finish();
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.reorder_unsaved_title)
+                .setMessage(R.string.reorder_unsaved_msg)
+                .setPositiveButton(R.string.btn_save, (d, w) -> saveAndFinish())
+                .setNegativeButton(R.string.reorder_discard, (d, w) -> finish())
+                .setNeutralButton(R.string.import_cancel, null)
+                .show();
     }
 
     @Override
     public boolean onSupportNavigateUp() {
-        finish();
+        leave();
         return true;
     }
 

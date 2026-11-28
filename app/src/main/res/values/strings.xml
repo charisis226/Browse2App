@@ -44,7 +44,11 @@
     <string name="saved_toast">저장했습니다.</string>
     <string name="reorder_title">사이트 순서 편집</string>
     <string name="drawer_reorder">순서 편집</string>
-    <string name="reorder_hint">오른쪽 ≡ 손잡이를 끌어서(또는 항목을 길게 눌러서) 순서를 바꾸세요. 바꾸는 즉시 저장됩니다.</string>
+    <string name="reorder_hint">오른쪽 ≡ 손잡이를 끌어서(또는 항목을 길게 눌러서) 순서를 바꾸고, 아래 「저장」을 눌러야 반영됩니다.</string>
+    <string name="reorder_saved">순서를 저장했습니다.</string>
+    <string name="reorder_unsaved_title">저장하지 않은 변경 사항</string>
+    <string name="reorder_unsaved_msg">바뀐 순서를 저장할까요?</string>
+    <string name="reorder_discard">저장 안 함</string>
     <string name="reorder_empty">사이트가 없습니다.</string>
     <string name="err_host_empty">URL 또는 IP를 입력하세요.</string>
     <string name="err_port_range">포트는 1~65535 사이여야 합니다.</string>

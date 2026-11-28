@@ -69,14 +69,63 @@ Play는 **Play 앱 서명**을 사용합니다. 처음 앱을 만들 때 어떤 
 
 | 선택지 | 장점 | 단점 |
 |---|---|---|
-| **A. 기존 키를 앱 서명 키로 올리기 (권장)** | GitHub에서 받아 설치한 기존 사용자가 Play 버전으로 **덮어 설치 가능** | 키 내보내기(PEPK) 작업이 필요 |
+| **A. 기존 키를 앱 서명 키로 올리기 (선택함)** | GitHub에서 받아 설치한 기존 사용자가 Play 버전으로 **덮어 설치 가능** | 키 내보내기(PEPK) 작업이 필요 |
 | B. Google이 새 키 생성 | 간단 | 기존 APK 설치본과 서명이 달라 **덮어 설치 불가**(삭제 후 재설치, 저장 데이터 손실) |
 
-- [ ] 선택: A / B 중 ____ (앱 생성 후에는 변경 불가)
-- A를 선택하면 Play Console에서 안내하는 PEPK 도구로 현재 키를 암호화해 업로드합니다.
+- [x] 선택: **A (기존 키 업로드)** — 앱 생성 후에는 변경할 수 없음
 - 서명 키 백업 위치(저장소 밖): `D:\Projects\Browse2App-signing\` (`browse2app.jks`, `credentials.txt`)
   - [ ] 다른 안전한 곳에도 백업 👤 (키 분실 시 업데이트 불가)
 - 키와 비밀번호는 저장소에 올리지 않습니다. CI에는 GitHub Secrets로만 전달합니다.
+- 키 유효기간: 약 27년(2053년까지). Play 요건(2033-10-22 이후까지 유효)을 충족합니다.
+
+### 3-1. 기존 키를 앱 서명 키로 올리는 절차
+
+> Play Console 화면 문구는 바뀔 수 있으니 이름이 조금 달라도 같은 항목을 찾으세요.
+
+**준비**
+- 키 파일: `D:\Projects\Browse2App-signing\browse2app.jks`
+- 별칭(alias): `browse2app`
+- 비밀번호: 같은 폴더의 `credentials.txt` (키 비밀번호와 저장소 비밀번호가 같음)
+- 자바: Android Studio 에 포함된 `C:\Program Files\Android\Android Studio\jbr\bin\java.exe`
+
+**절차**
+1. Play Console에서 **앱 만들기**를 완료합니다. (이름, 한국어, 앱, 무료, 선언 체크)
+2. 왼쪽 메뉴 **테스트 → 내부 테스트 → 새 버전 만들기**를 엽니다.
+   (프로덕션이나 비공개 테스트에서 만들어도 되지만, 먼저 내부 테스트로 설치를 확인하는 것을 권장)
+3. 버전 화면의 **앱 무결성/앱 서명** 영역에서 **서명 키 선택**을 누르고,
+   **"Java 키 저장소에서 키를 내보내 업로드"** 에 해당하는 옵션(기존 키 사용)을 고릅니다.
+4. 같은 화면에서 두 가지를 내려받아 `D:\Projects\Browse2App-signing\` 에 저장합니다.
+   - **PEPK 도구** (`pepk.jar`)
+   - **암호화 공개 키** (`encryption_public_key.pem`)
+5. PowerShell에서 아래 명령을 실행합니다. 실행하면 키 저장소 비밀번호와 키 비밀번호를 물어보니
+   `credentials.txt` 의 값을 붙여 넣습니다. (비밀번호를 명령어에 직접 쓰지 마세요)
+
+   ```powershell
+   Set-Location D:\Projects\Browse2App-signing
+   & "C:\Program Files\Android\Android Studio\jbr\bin\java.exe" -jar pepk.jar --keystore=browse2app.jks --alias=browse2app --output=play_signing_key.zip --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
+   ```
+6. 만들어진 `play_signing_key.zip` 을 Play Console의 해당 화면에 **업로드**합니다.
+   (이 zip은 Google 공개 키로 암호화돼 있어 Google만 풀 수 있습니다. 그래도 사용 후에는 삭제하세요.)
+7. **업로드 키**를 묻는 화면이 나오면 간단하게 **같은 키를 업로드 키로 사용**을 선택합니다.
+   - 대안: 새 업로드 키를 따로 만들면 키 유출 때 더 안전하지만, CI의 Secrets를 바꾸고
+     GitHub APK용 서명 키와 Play용 AAB 서명 키를 따로 관리해야 해서 번거롭습니다.
+8. `Browse2App.aab` (GitHub Release에서 받은 것)를 업로드합니다.
+   - AAB 는 위에서 정한 업로드 키(= 같은 키)로 서명돼 있어야 합니다. CI가 이미 이 키로 서명합니다.
+9. 업로드가 통과하면 **앱 서명** 메뉴에서 앱 서명 인증서 지문(SHA-256)을 확인합니다.
+   아래 값과 같으면 성공입니다.
+
+   ```
+   96:C2:5E:8E:90:8D:99:AD:0C:FD:0F:10:18:92:0F:8B:21:2F:E5:9F:AB:A5:6D:AA:18:01:7E:CC:52:1F:F1:06
+   ```
+   (APK 로 확인하려면 `apksigner verify --print-certs Browse2App.apk` 출력의 `certificate SHA-256 digest` 값과 비교)
+
+**주의**
+- 이 선택은 **앱당 한 번만** 할 수 있고, 이후에는 앱 서명 키를 마음대로 바꿀 수 없습니다.
+- 키 파일과 비밀번호를 잃어버리면 업로드 키는 Google에 요청해 재설정할 수 있지만,
+  앱 서명 키 자체는 Google이 보관하게 되므로 그 점은 안전합니다. (그래도 백업은 필수)
+- 기존 APK 사용자는 서명이 같아지므로, Play 버전(또는 같은 키로 서명한 GitHub APK)을 그대로 덮어 설치할 수 있습니다.
+  단, Play 버전과 GitHub 버전은 `versionCode`가 서로 어긋나지 않게(항상 더 큰 번호로) 올려야 합니다.
+  (지금은 빌드 번호가 자동 증가하므로 문제 없음)
 
 ---
 
@@ -103,7 +152,7 @@ Play는 **Play 앱 서명**을 사용합니다. 처음 앱을 만들 때 어떤 
 - [ ] 공개 URL 확정 후 Play Console에 입력.
   GitHub에서 바로 열리는 주소: `https://github.com/charisis226/Browse2App/blob/main/docs/privacy-policy.md`
   (원하면 GitHub Pages로 별도 주소를 만들 수 있음)
-- [ ] 문서의 **연락처 이메일**을 실제 주소로 교체 👤
+- [x] 문서의 **연락처 이메일**을 실제 주소(charisis226@gmail.com)로 교체
 
 ### 5-2. 데이터 보안(Data safety) 설문 — 답변 초안
 - 앱이 **개발자 서버로 수집·전송하는 데이터: 없음**
