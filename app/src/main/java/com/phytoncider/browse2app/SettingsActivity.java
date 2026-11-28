@@ -12,16 +12,28 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import android.net.Uri;
+
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.biometric.BiometricManager;
 
+import org.json.JSONException;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 public class SettingsActivity extends AppCompatActivity {
 
-    private static final String[] SCHEMES = {"http", "https"};
+    private static final int MAX_IMPORT_BYTES = 1024 * 1024;
     static final int AUTHENTICATORS =
             BiometricManager.Authenticators.BIOMETRIC_WEAK
                     | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
@@ -31,11 +43,14 @@ public class SettingsActivity extends AppCompatActivity {
     private int current;
     private boolean loading;
 
-    private Spinner spinnerProfile, spinnerScheme;
+    private Spinner spinnerProfile;
     private ArrayAdapter<String> profileAdapter;
     private EditText editName, editHost, editPort, editPath;
-    private CheckBox checkIgnoreSsl, checkKeepScreenOn, checkFullscreen, checkBiometric;
+    private CheckBox checkHttps, checkIgnoreSsl, checkKeepScreenOn, checkFullscreen, checkBiometric;
     private TextView textPreview;
+
+    private ActivityResultLauncher<String> exportLauncher;
+    private ActivityResultLauncher<String[]> importLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,7 +63,7 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         spinnerProfile = findViewById(R.id.spinner_profile);
-        spinnerScheme = findViewById(R.id.spinner_scheme);
+        checkHttps = findViewById(R.id.check_https);
         editName = findViewById(R.id.edit_name);
         editHost = findViewById(R.id.edit_host);
         editPort = findViewById(R.id.edit_port);
@@ -62,13 +77,11 @@ public class SettingsActivity extends AppCompatActivity {
         profiles = config.profiles();
         if (profiles.isEmpty()) {
             Config.Profile first = new Config.Profile();
-            first.name = "프로필 1";
+            first.name = "사이트 1";
             profiles.add(first);
         }
         current = Math.min(config.activeIndex(), profiles.size() - 1);
 
-        spinnerScheme.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, SCHEMES));
         profileAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, new ArrayList<>());
         spinnerProfile.setAdapter(profileAdapter);
@@ -87,7 +100,7 @@ public class SettingsActivity extends AppCompatActivity {
                 commitFields();
                 if (pos >= profiles.size()) {
                     Config.Profile np = new Config.Profile();
-                    np.name = "프로필 " + (profiles.size() + 1);
+                    np.name = "사이트 " + (profiles.size() + 1);
                     profiles.add(np);
                     current = profiles.size() - 1;
                 } else {
@@ -108,12 +121,22 @@ public class SettingsActivity extends AppCompatActivity {
         editHost.addTextChangedListener(watcher);
         editPort.addTextChangedListener(watcher);
         editPath.addTextChangedListener(watcher);
-        spinnerScheme.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { updatePreview(); }
-            @Override public void onNothingSelected(AdapterView<?> p) {}
-        });
+        checkHttps.setOnCheckedChangeListener((b, checked) -> updatePreview());
 
+        findViewById(R.id.btn_up).setOnClickListener(v -> moveCurrent(-1));
+        findViewById(R.id.btn_down).setOnClickListener(v -> moveCurrent(1));
         findViewById(R.id.btn_delete).setOnClickListener(v -> deleteCurrent());
+
+        exportLauncher = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/json"), this::doExport);
+        importLauncher = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(), this::doImport);
+        findViewById(R.id.btn_export).setOnClickListener(v -> {
+            commitFields();
+            exportLauncher.launch("browse2app-sites.json");
+        });
+        findViewById(R.id.btn_import).setOnClickListener(v ->
+                importLauncher.launch(new String[]{"application/json", "text/plain", "*/*"}));
         findViewById(R.id.btn_save).setOnClickListener(v -> save());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -134,7 +157,7 @@ public class SettingsActivity extends AppCompatActivity {
     private void loadFields() {
         Config.Profile p = profiles.get(current);
         editName.setText(p.name);
-        spinnerScheme.setSelection("https".equals(p.scheme) ? 1 : 0);
+        checkHttps.setChecked("https".equals(p.scheme));
         editHost.setText(p.host);
         editPort.setText(p.port);
         editPath.setText(p.path);
@@ -145,7 +168,7 @@ public class SettingsActivity extends AppCompatActivity {
     private UrlUtil.Parsed resolve() {
         return UrlUtil.resolve(
                 editHost.getText().toString(),
-                SCHEMES[spinnerScheme.getSelectedItemPosition()],
+                checkHttps.isChecked() ? "https" : "http",
                 editPort.getText().toString(),
                 editPath.getText().toString());
     }
@@ -165,6 +188,71 @@ public class SettingsActivity extends AppCompatActivity {
     private void updatePreview() {
         String url = resolve().toUrl();
         textPreview.setText(url.isEmpty() ? "-" : url);
+    }
+
+    /** 현재 사이트를 목록에서 위(-1) 또는 아래(+1)로 옮긴다. */
+    private void moveCurrent(int delta) {
+        int to = current + delta;
+        if (to < 0 || to >= profiles.size()) return;
+        commitFields();
+        Config.Profile p = profiles.remove(current);
+        profiles.add(to, p);
+        current = to;
+        refreshProfileSpinner();
+        loadFields();
+    }
+
+    private void doExport(Uri uri) {
+        if (uri == null) return;
+        List<Config.Profile> toExport = new ArrayList<>();
+        for (Config.Profile p : profiles) {
+            if (!p.host.trim().isEmpty()) toExport.add(p);
+        }
+        try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+            if (os == null) throw new IOException("no stream");
+            os.write(Config.exportJson(toExport).getBytes(StandardCharsets.UTF_8));
+            Toast.makeText(this, getString(R.string.export_done, toExport.size()),
+                    Toast.LENGTH_SHORT).show();
+        } catch (IOException | JSONException e) {
+            Toast.makeText(this, R.string.export_fail, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void doImport(Uri uri) {
+        if (uri == null) return;
+        final List<Config.Profile> imported;
+        try (InputStream is = getContentResolver().openInputStream(uri)) {
+            if (is == null) throw new IOException("no stream");
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+                if (bos.size() > MAX_IMPORT_BYTES) throw new IOException("too large");
+            }
+            imported = Config.parseImport(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+        } catch (IOException | JSONException e) {
+            Toast.makeText(this, R.string.import_fail, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (imported.isEmpty()) {
+            Toast.makeText(this, R.string.import_fail, Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.import_confirm_title)
+                .setMessage(getString(R.string.import_confirm_msg, imported.size()))
+                .setPositiveButton(R.string.import_replace, (d, w) -> {
+                    profiles = imported;
+                    current = 0;
+                    config.saveProfiles(profiles, 0);
+                    refreshProfileSpinner();
+                    loadFields();
+                    Toast.makeText(this, getString(R.string.import_done, imported.size()),
+                            Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(R.string.import_cancel, null)
+                .show();
     }
 
     private void deleteCurrent() {

@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Browse2App</string>
-    <string name="settings_title">접속 설정</string>
+    <string name="settings_title">사이트 설정</string>
     <string name="menu_reload">새로고침</string>
-    <string name="menu_switch">프로필 전환</string>
+    <string name="menu_switch">내 사이트</string>
     <string name="menu_home">첫 화면으로</string>
     <string name="menu_settings">설정</string>
 
-    <string name="label_profile">프로필</string>
-    <string name="profile_add">+ 새 프로필 추가</string>
+    <string name="label_profile">내 사이트</string>
+    <string name="profile_add">+ 새 사이트 추가</string>
     <string name="btn_delete">삭제</string>
-    <string name="label_name">프로필 이름 (예: 집 서버)</string>
-    <string name="label_scheme">프로토콜</string>
+    <string name="btn_up_desc">위로 이동</string>
+    <string name="btn_down_desc">아래로 이동</string>
+    <string name="label_name">사이트 이름 (예: 집 서버)</string>
+    <string name="label_https">HTTPS 사용 (끄면 HTTP)</string>
     <string name="label_host">URL 또는 IP (예: 192.168.0.10, example.com)</string>
     <string name="label_port">포트 (비워두면 기본 포트)</string>
     <string name="label_path">추가 주소 (예: remote 또는 /remote, / 생략 가능)</string>
@@ -19,12 +21,24 @@
     <string name="label_preview">접속 주소</string>
     <string name="label_common">공통 설정</string>
     <string name="label_keep_screen_on">화면 켜짐 유지</string>
-    <string name="label_fullscreen">전체화면 (상태바·툴바 숨김, 우상단 ⋮ 버튼으로 메뉴)</string>
+    <string name="label_fullscreen">전체화면 (상태바·툴바 숨김, 좌상단 ☰ 와 우상단 ⋮ 버튼으로 메뉴)</string>
     <string name="label_biometric">앱 잠금 (지문/얼굴/화면 잠금, 최근 앱 화면 가림)</string>
+    <string name="label_backup">백업</string>
+    <string name="backup_hint">앱을 삭제하면 저장한 사이트도 사라집니다. 삭제 전에 파일로 내보내 두면 다시 설치한 뒤 가져올 수 있습니다.</string>
+    <string name="btn_export">내보내기</string>
+    <string name="btn_import">가져오기</string>
+    <string name="export_done">사이트 %1$d개를 내보냈습니다.</string>
+    <string name="export_fail">내보내기에 실패했습니다.</string>
+    <string name="import_fail">가져올 수 없는 파일입니다.</string>
+    <string name="import_confirm_title">사이트 가져오기</string>
+    <string name="import_confirm_msg">파일의 사이트 %1$d개로 현재 목록을 바꿉니다. 저장하지 않은 편집 내용은 사라집니다.</string>
+    <string name="import_replace">바꾸기</string>
+    <string name="import_cancel">취소</string>
+    <string name="import_done">사이트 %1$d개를 가져왔습니다.</string>
     <string name="btn_save">저장하고 접속</string>
     <string name="err_host_empty">URL 또는 IP를 입력하세요.</string>
     <string name="err_port_range">포트는 1~65535 사이여야 합니다.</string>
-    <string name="err_last_profile">마지막 프로필은 삭제할 수 없습니다.</string>
+    <string name="err_last_profile">마지막 사이트는 삭제할 수 없습니다.</string>
     <string name="err_no_lock">기기에 지문 또는 화면 잠금이 설정되어 있지 않아 앱 잠금을 켤 수 없습니다.</string>
 
     <string name="error_title">접속할 수 없습니다</string>
@@ -35,7 +49,7 @@
     <string name="lock_title">잠겨 있습니다</string>
     <string name="btn_unlock">잠금 해제</string>
     <string name="unlock_prompt_title">Browse2App 잠금 해제</string>
-    <string name="switch_title">접속할 프로필 선택</string>
-    <string name="switch_only_one">저장된 프로필이 하나뿐입니다. 설정에서 추가하세요.</string>
-    <string name="drawer_manage">프로필 추가·편집 (설정)</string>
+    <string name="switch_title">내 사이트</string>
+    <string name="switch_only_one">저장된 사이트가 하나뿐입니다. 설정에서 추가하세요.</string>
+    <string name="drawer_manage">사이트 추가·편집·순서 (설정)</string>
 </resources>

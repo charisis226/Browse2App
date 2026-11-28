@@ -34,7 +34,7 @@ public class Config {
         public String label() {
             if (!name.trim().isEmpty()) return name.trim();
             if (!host.trim().isEmpty()) return host.trim();
-            return "(빈 프로필)";
+            return "(빈 사이트)";
         }
 
         JSONObject toJson() throws JSONException {
@@ -98,6 +98,46 @@ public class Config {
 
     public void setActive(int index) {
         sp.edit().putInt("active", index).apply();
+    }
+
+    // ---- 백업(내보내기/가져오기) ----
+
+    /** 사이트 목록을 JSON 문자열로 만든다. 비밀값은 포함하지 않는다. */
+    public static String exportJson(List<Profile> list) throws JSONException {
+        JSONArray arr = new JSONArray();
+        for (Profile p : list) arr.put(p.toJson());
+        return new JSONObject()
+                .put("app", "Browse2App")
+                .put("version", 1)
+                .put("sites", arr)
+                .toString(2);
+    }
+
+    /** 내보낸 JSON을 읽어 검증된 사이트 목록으로 돌려준다. 잘못된 항목은 건너뛴다. */
+    public static List<Profile> parseImport(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        JSONArray arr = root.has("sites") ? root.getJSONArray("sites") : root.getJSONArray("profiles");
+        List<Profile> out = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            Profile p = Profile.fromJson(arr.getJSONObject(i));
+            p.name = p.name.trim();
+            p.host = p.host.trim();
+            if (p.host.isEmpty()) continue;
+            if (!"https".equals(p.scheme)) p.scheme = "http";
+            String port = p.port.trim();
+            if (!port.isEmpty()) {
+                try {
+                    int n = Integer.parseInt(port);
+                    if (n < 1 || n > 65535) port = "";
+                } catch (NumberFormatException e) {
+                    port = "";
+                }
+            }
+            p.port = port;
+            p.path = UrlUtil.normalizePath(p.path);
+            out.add(p);
+        }
+        return out;
     }
 
     public boolean isConfigured() {
