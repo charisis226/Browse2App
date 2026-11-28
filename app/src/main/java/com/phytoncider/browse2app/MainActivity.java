@@ -1,0 +1,428 @@
+package com.phytoncider.browse2app;
+
+import android.Manifest;
+import android.app.DownloadManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.SystemClock;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.SslErrorHandler;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import java.util.List;
+
+public class MainActivity extends AppCompatActivity {
+
+    /** 백그라운드에 이 시간 이상 있다가 돌아오면 다시 잠근다. */
+    private static final long RELOCK_AFTER_MS = 30_000;
+
+    private View menuButton;
+    private View lockView;
+    private boolean locked = true;
+    private boolean authInProgress;
+    private long stoppedAt;
+
+    private Config config;
+    private WebView webView;
+    private SwipeRefreshLayout swipe;
+    private ProgressBar progress;
+    private View errorView;
+    private TextView errorDetail;
+
+    private String loadedUrl;
+    private boolean sslFailed;
+
+    private ValueCallback<Uri[]> filePathCallback;
+    private ActivityResultLauncher<Intent> fileChooser;
+    private ActivityResultLauncher<String> storagePermission;
+    private Runnable pendingDownload;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        config = new Config(this);
+
+        webView = findViewById(R.id.webview);
+        swipe = findViewById(R.id.swipe);
+        progress = findViewById(R.id.progress);
+        errorView = findViewById(R.id.error_view);
+        errorDetail = findViewById(R.id.error_detail);
+        menuButton = findViewById(R.id.menu_button);
+        lockView = findViewById(R.id.lock_view);
+
+        menuButton.setOnClickListener(v -> {
+            PopupMenu pm = new PopupMenu(this, v);
+            pm.getMenuInflater().inflate(R.menu.main, pm.getMenu());
+            pm.setOnMenuItemClickListener(this::onOptionsItemSelected);
+            pm.show();
+        });
+        findViewById(R.id.btn_unlock).setOnClickListener(v -> authenticate());
+
+        fileChooser = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (filePathCallback == null) return;
+            Uri[] uris = WebChromeClient.FileChooserParams.parseResult(result.getResultCode(), result.getData());
+            filePathCallback.onReceiveValue(uris);
+            filePathCallback = null;
+        });
+
+        storagePermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            Runnable r = pendingDownload;
+            pendingDownload = null;
+            if (granted && r != null) r.run();
+            else Toast.makeText(this, "저장 권한이 필요합니다.", Toast.LENGTH_SHORT).show();
+        });
+
+        setupWebView();
+
+        swipe.setOnRefreshListener(this::reload);
+        swipe.setOnChildScrollUpCallback((parent, child) -> webView.getScrollY() > 0);
+
+        findViewById(R.id.btn_retry).setOnClickListener(v -> loadUrl(config.url()));
+        findViewById(R.id.btn_open_settings).setOnClickListener(v -> openSettings());
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (!locked && errorView.getVisibility() != View.VISIBLE && webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    finish();
+                }
+            }
+        });
+    }
+
+    private void setupWebView() {
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        s.setAllowFileAccess(false);
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(webView, true);
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                String sch = u.getScheme();
+                if (sch == null || "http".equals(sch) || "https".equals(sch)
+                        || "about".equals(sch) || "blob".equals(sch)
+                        || "data".equals(sch) || "javascript".equals(sch)) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) {
+                    // 처리할 앱이 없으면 무시
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                sslFailed = false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                swipe.setRefreshing(false);
+                CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (!request.isForMainFrame() || sslFailed) return;
+                showError(error.getDescription() + "\n" + request.getUrl());
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                if (config.ignoreSsl()) {
+                    handler.proceed();
+                } else {
+                    sslFailed = true;
+                    handler.cancel();
+                    showError(getString(R.string.error_ssl));
+                }
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                progress.setProgress(newProgress);
+                progress.setVisibility(newProgress < 100 ? View.VISIBLE : View.GONE);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                filePathCallback = callback;
+                try {
+                    fileChooser.launch(params.createIntent());
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) ->
+                startDownload(url, userAgent, contentDisposition, mimeType));
+    }
+
+    private void startDownload(String url, String userAgent, String contentDisposition, String mimeType) {
+        Runnable job = () -> {
+            try {
+                String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                if (mimeType != null) req.setMimeType(mimeType);
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null) req.addRequestHeader("Cookie", cookie);
+                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
+                req.setTitle(name);
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(req);
+                Toast.makeText(this, "다운로드 시작: " + name, Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "다운로드 실패: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        };
+
+        // Android 9 이하는 공용 다운로드 폴더에 쓰려면 저장 권한이 필요하다.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingDownload = job;
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        } else {
+            job.run();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!config.isConfigured()) {
+            openSettings();
+            return;
+        }
+        if (config.keepScreenOn()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        applyFullscreen(config.fullscreen());
+        webView.onResume();
+        String url = config.url();
+        if (!url.equals(loadedUrl)) loadUrl(url);
+        updateLock();
+    }
+
+    @Override
+    protected void onStop() {
+        stoppedAt = SystemClock.elapsedRealtime();
+        super.onStop();
+    }
+
+    private void applyFullscreen(boolean fs) {
+        if (getSupportActionBar() != null) {
+            if (fs) getSupportActionBar().hide();
+            else getSupportActionBar().show();
+        }
+        WindowInsetsControllerCompat c =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (fs) {
+            c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            c.show(WindowInsetsCompat.Type.systemBars());
+        }
+        menuButton.setVisibility(fs ? View.VISIBLE : View.GONE);
+    }
+
+    // ---- 앱 잠금 ----
+
+    private void updateLock() {
+        if (!config.biometric()) {
+            locked = false;
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            lockView.setVisibility(View.GONE);
+            return;
+        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE); // 최근 앱 화면 가림
+        if (!locked && stoppedAt > 0
+                && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_AFTER_MS) {
+            locked = true;
+        }
+        if (locked) {
+            lockView.setVisibility(View.VISIBLE);
+            if (!authInProgress) authenticate();
+        } else {
+            lockView.setVisibility(View.GONE);
+        }
+    }
+
+    private void authenticate() {
+        if (authInProgress) return;
+        if (BiometricManager.from(this).canAuthenticate(SettingsActivity.AUTHENTICATORS)
+                != BiometricManager.BIOMETRIC_SUCCESS) {
+            // 기기에 잠금 수단이 없으면 잠글 수 없으므로 통과시킨다.
+            locked = false;
+            lockView.setVisibility(View.GONE);
+            return;
+        }
+        authInProgress = true;
+        BiometricPrompt prompt = new BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                        authInProgress = false;
+                        locked = false;
+                        lockView.setVisibility(View.GONE);
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence msg) {
+                        authInProgress = false; // 잠금 화면의 버튼으로 다시 시도
+                    }
+                });
+        prompt.authenticate(new BiometricPrompt.PromptInfo.Builder()
+                .setTitle(getString(R.string.unlock_prompt_title))
+                .setAllowedAuthenticators(SettingsActivity.AUTHENTICATORS)
+                .build());
+    }
+
+    @Override
+    protected void onPause() {
+        webView.onPause();
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+        }
+        webView.destroy();
+        super.onDestroy();
+    }
+
+    private void loadUrl(String url) {
+        loadedUrl = url;
+        hideError();
+        webView.loadUrl(url);
+    }
+
+    private void reload() {
+        if (errorView.getVisibility() == View.VISIBLE) loadUrl(config.url());
+        else webView.reload();
+    }
+
+    private void showError(String detail) {
+        swipe.setRefreshing(false);
+        errorDetail.setText(detail);
+        errorView.setVisibility(View.VISIBLE);
+    }
+
+    private void hideError() {
+        errorView.setVisibility(View.GONE);
+    }
+
+    private void showProfileSwitcher() {
+        List<Config.Profile> list = config.profiles();
+        if (list.size() < 2) {
+            Toast.makeText(this, R.string.switch_only_one, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = list.get(i).label();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.switch_title)
+                .setSingleChoiceItems(labels, config.activeIndex(), (dialog, which) -> {
+                    config.setActive(which);
+                    loadUrl(config.url());
+                    dialog.dismiss();
+                })
+                .show();
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.main, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (locked) return true; // 잠금 중에는 메뉴 사용 불가
+        int id = item.getItemId();
+        if (id == R.id.action_reload) {
+            reload();
+            return true;
+        } else if (id == R.id.action_switch) {
+            showProfileSwitcher();
+            return true;
+        } else if (id == R.id.action_home) {
+            loadUrl(config.url());
+            return true;
+        } else if (id == R.id.action_settings) {
+            openSettings();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+}
