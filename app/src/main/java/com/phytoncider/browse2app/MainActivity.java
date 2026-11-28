@@ -93,6 +93,10 @@ public class MainActivity extends AppCompatActivity {
         // 웹 화면 제스처와 겹치지 않도록 스와이프로는 열지 않고, 햄버거 버튼으로만 연다.
         drawer.setDrawerLockMode(androidx.drawerlayout.widget.DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
         hamburgerButton.setOnClickListener(v -> openProfileDrawer());
+        findViewById(R.id.drawer_reorder).setOnClickListener(v -> {
+            drawer.closeDrawers();
+            startActivity(new Intent(this, ReorderActivity.class));
+        });
         findViewById(R.id.drawer_settings).setOnClickListener(v -> {
             drawer.closeDrawers();
             openSettings();
@@ -458,7 +462,7 @@ public class MainActivity extends AppCompatActivity {
         if (id == R.id.action_reload) {
             reload();
             return true;
-        } else if (id == R.id.action_switch || id == android.R.id.home) {
+        } else if (id == android.R.id.home) {
             openProfileDrawer();
             return true;
         } else if (id == R.id.action_home) {

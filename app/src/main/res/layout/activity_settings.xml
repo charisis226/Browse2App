@@ -29,24 +29,6 @@
                 android:layout_weight="1" />
 
             <Button
-                android:id="@+id/btn_up"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/btn_up_desc"
-                android:minWidth="48dp"
-                android:text="▲" />
-
-            <Button
-                android:id="@+id/btn_down"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/btn_down_desc"
-                android:minWidth="48dp"
-                android:text="▼" />
-
-            <Button
                 android:id="@+id/btn_delete"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -180,11 +162,25 @@
                 android:text="@string/btn_import" />
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btn_save"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="@string/btn_save" />
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_save"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/btn_save" />
+
+            <Button
+                android:id="@+id/btn_save_connect"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/btn_save_connect" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -6,10 +6,6 @@
         android:title="@string/menu_reload"
         app:showAsAction="never" />
     <item
-        android:id="@+id/action_switch"
-        android:title="@string/menu_switch"
-        app:showAsAction="never" />
-    <item
         android:id="@+id/action_home"
         android:title="@string/menu_home"
         app:showAsAction="never" />

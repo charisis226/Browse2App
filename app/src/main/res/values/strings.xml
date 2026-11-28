@@ -10,8 +10,6 @@
     <string name="label_profile">내 사이트</string>
     <string name="profile_add">+ 새 사이트 추가</string>
     <string name="btn_delete">삭제</string>
-    <string name="btn_up_desc">위로 이동</string>
-    <string name="btn_down_desc">아래로 이동</string>
     <string name="label_name">사이트 이름 (예: 집 서버)</string>
     <string name="label_https">HTTPS 사용 (끄면 HTTP)</string>
     <string name="label_host">URL 또는 IP (예: 192.168.0.10, example.com)</string>
@@ -35,7 +33,13 @@
     <string name="import_replace">바꾸기</string>
     <string name="import_cancel">취소</string>
     <string name="import_done">사이트 %1$d개를 가져왔습니다.</string>
-    <string name="btn_save">저장하고 접속</string>
+    <string name="btn_save">저장</string>
+    <string name="btn_save_connect">저장 및 접속</string>
+    <string name="saved_toast">저장했습니다.</string>
+    <string name="reorder_title">사이트 순서 편집</string>
+    <string name="drawer_reorder">순서 편집 (끌어서 이동)</string>
+    <string name="reorder_hint">오른쪽 ≡ 손잡이를 끌어서(또는 항목을 길게 눌러서) 순서를 바꾸세요. 바꾸는 즉시 저장됩니다.</string>
+    <string name="reorder_empty">사이트가 없습니다.</string>
     <string name="err_host_empty">URL 또는 IP를 입력하세요.</string>
     <string name="err_port_range">포트는 1~65535 사이여야 합니다.</string>
     <string name="err_last_profile">마지막 사이트는 삭제할 수 없습니다.</string>

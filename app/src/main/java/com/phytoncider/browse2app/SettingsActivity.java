@@ -49,6 +49,7 @@ public class SettingsActivity extends AppCompatActivity {
     private CheckBox checkHttps, checkIgnoreSsl, checkKeepScreenOn, checkFullscreen, checkBiometric;
     private TextView textPreview;
 
+    private Config.Profile activeRef;
     private ActivityResultLauncher<String> exportLauncher;
     private ActivityResultLauncher<String[]> importLauncher;
 
@@ -81,6 +82,7 @@ public class SettingsActivity extends AppCompatActivity {
             profiles.add(first);
         }
         current = Math.min(config.activeIndex(), profiles.size() - 1);
+        activeRef = profiles.get(current); // '저장'만 눌렀을 때 접속 중인 사이트를 유지하기 위해 기억
 
         profileAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, new ArrayList<>());
@@ -123,8 +125,6 @@ public class SettingsActivity extends AppCompatActivity {
         editPath.addTextChangedListener(watcher);
         checkHttps.setOnCheckedChangeListener((b, checked) -> updatePreview());
 
-        findViewById(R.id.btn_up).setOnClickListener(v -> moveCurrent(-1));
-        findViewById(R.id.btn_down).setOnClickListener(v -> moveCurrent(1));
         findViewById(R.id.btn_delete).setOnClickListener(v -> deleteCurrent());
 
         exportLauncher = registerForActivityResult(
@@ -137,7 +137,8 @@ public class SettingsActivity extends AppCompatActivity {
         });
         findViewById(R.id.btn_import).setOnClickListener(v ->
                 importLauncher.launch(new String[]{"application/json", "text/plain", "*/*"}));
-        findViewById(R.id.btn_save).setOnClickListener(v -> save());
+        findViewById(R.id.btn_save).setOnClickListener(v -> save(false));
+        findViewById(R.id.btn_save_connect).setOnClickListener(v -> save(true));
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { leave(); }
@@ -190,18 +191,6 @@ public class SettingsActivity extends AppCompatActivity {
         textPreview.setText(url.isEmpty() ? "-" : url);
     }
 
-    /** 현재 사이트를 목록에서 위(-1) 또는 아래(+1)로 옮긴다. */
-    private void moveCurrent(int delta) {
-        int to = current + delta;
-        if (to < 0 || to >= profiles.size()) return;
-        commitFields();
-        Config.Profile p = profiles.remove(current);
-        profiles.add(to, p);
-        current = to;
-        refreshProfileSpinner();
-        loadFields();
-    }
-
     private void doExport(Uri uri) {
         if (uri == null) return;
         List<Config.Profile> toExport = new ArrayList<>();
@@ -245,6 +234,7 @@ public class SettingsActivity extends AppCompatActivity {
                 .setPositiveButton(R.string.import_replace, (d, w) -> {
                     profiles = imported;
                     current = 0;
+                    activeRef = profiles.get(0);
                     config.saveProfiles(profiles, 0);
                     refreshProfileSpinner();
                     loadFields();
@@ -266,7 +256,11 @@ public class SettingsActivity extends AppCompatActivity {
         loadFields();
     }
 
-    private void save() {
+    /**
+     * 저장한다. connect가 true면 지금 편집한 사이트로 접속하고 메인 화면으로 돌아가며,
+     * false면 접속 중인 사이트는 그대로 두고 이 화면에 머문다.
+     */
+    private void save(boolean connect) {
         commitFields();
         Config.Profile cur = profiles.get(current);
         if (cur.host.isEmpty()) {
@@ -298,10 +292,21 @@ public class SettingsActivity extends AppCompatActivity {
         for (Config.Profile p : profiles) {
             if (p == cur || !p.host.isEmpty()) cleaned.add(p);
         }
-        config.saveProfiles(cleaned, cleaned.indexOf(cur));
+        Config.Profile target = connect ? cur : activeRef;
+        int activeIdx = cleaned.indexOf(target);
+        if (activeIdx < 0) activeIdx = 0; // 접속 중이던 사이트를 지운 경우
+        config.saveProfiles(cleaned, activeIdx);
         config.saveGlobals(checkKeepScreenOn.isChecked(), checkFullscreen.isChecked(),
                 checkBiometric.isChecked());
-        finish();
+        if (connect) {
+            finish();
+        } else {
+            profiles = cleaned;
+            current = cleaned.indexOf(cur);
+            activeRef = cleaned.get(activeIdx);
+            refreshProfileSpinner();
+            Toast.makeText(this, R.string.saved_toast, Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** 설정이 아직 없으면 앱을 종료하고, 있으면 이전 화면으로 돌아간다. */
