@@ -14,7 +14,7 @@
     <string name="label_scheme">프로토콜</string>
     <string name="label_host">URL 또는 IP (예: 192.168.0.10, example.com)</string>
     <string name="label_port">포트 (비워두면 기본 포트)</string>
-    <string name="label_path">추가 주소 (예: /remote)</string>
+    <string name="label_path">추가 주소 (예: remote 또는 /remote, / 생략 가능)</string>
     <string name="label_ignore_ssl">HTTPS 인증서 오류 무시 (자체 서명 인증서용)</string>
     <string name="label_preview">접속 주소</string>
     <string name="label_common">공통 설정</string>
@@ -37,4 +37,5 @@
     <string name="unlock_prompt_title">Browse2App 잠금 해제</string>
     <string name="switch_title">접속할 프로필 선택</string>
     <string name="switch_only_one">저장된 프로필이 하나뿐입니다. 설정에서 추가하세요.</string>
+    <string name="drawer_manage">프로필 추가·편집 (설정)</string>
 </resources>

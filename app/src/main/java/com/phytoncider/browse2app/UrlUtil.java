@@ -70,6 +70,14 @@ public final class UrlUtil {
         if (!"http".equals(p.scheme) && !"https".equals(p.scheme)) p.scheme = selectedScheme;
         if (p.port.isEmpty()) p.port = portInput == null ? "" : portInput.trim();
         if (p.path.isEmpty()) p.path = pathInput == null ? "" : pathInput.trim();
+        p.path = normalizePath(p.path);
         return p;
+    }
+
+    /** 추가 주소 앞에 '/'가 없으면 붙인다. 비어 있으면 그대로 비워 둔다. */
+    public static String normalizePath(String path) {
+        String p = path == null ? "" : path.trim();
+        if (p.isEmpty() || p.startsWith("/")) return p;
+        return "/" + p;
     }
 }

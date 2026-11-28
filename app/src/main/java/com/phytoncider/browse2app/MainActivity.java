@@ -50,6 +50,9 @@ public class MainActivity extends AppCompatActivity {
     private static final long RELOCK_AFTER_MS = 30_000;
 
     private View menuButton;
+    private View hamburgerButton;
+    private androidx.drawerlayout.widget.DrawerLayout drawer;
+    private android.widget.LinearLayout drawerProfiles;
     private View lockView;
     private boolean locked = true;
     private boolean authInProgress;
@@ -83,6 +86,21 @@ public class MainActivity extends AppCompatActivity {
         errorDetail = findViewById(R.id.error_detail);
         menuButton = findViewById(R.id.menu_button);
         lockView = findViewById(R.id.lock_view);
+        hamburgerButton = findViewById(R.id.hamburger_button);
+        drawer = findViewById(R.id.drawer);
+        drawerProfiles = findViewById(R.id.drawer_profiles);
+
+        // 웹 화면 제스처와 겹치지 않도록 스와이프로는 열지 않고, 햄버거 버튼으로만 연다.
+        drawer.setDrawerLockMode(androidx.drawerlayout.widget.DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+        hamburgerButton.setOnClickListener(v -> openProfileDrawer());
+        findViewById(R.id.drawer_settings).setOnClickListener(v -> {
+            drawer.closeDrawers();
+            openSettings();
+        });
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setHomeAsUpIndicator(R.drawable.ic_hamburger);
+        }
 
         menuButton.setOnClickListener(v -> {
             PopupMenu pm = new PopupMenu(this, v);
@@ -117,7 +135,9 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (!locked && errorView.getVisibility() != View.VISIBLE && webView.canGoBack()) {
+                if (drawer.isDrawerOpen(androidx.core.view.GravityCompat.START)) {
+                    drawer.closeDrawers();
+                } else if (!locked && errorView.getVisibility() != View.VISIBLE && webView.canGoBack()) {
                     webView.goBack();
                 } else {
                     finish();
@@ -299,6 +319,7 @@ public class MainActivity extends AppCompatActivity {
             c.show(WindowInsetsCompat.Type.systemBars());
         }
         menuButton.setVisibility(fs ? View.VISIBLE : View.GONE);
+        hamburgerButton.setVisibility(fs ? View.VISIBLE : View.GONE);
     }
 
     // ---- 앱 잠금 ----
@@ -391,22 +412,33 @@ public class MainActivity extends AppCompatActivity {
         errorView.setVisibility(View.GONE);
     }
 
-    private void showProfileSwitcher() {
+    /** 왼쪽 서랍을 열고 프로필 목록을 채운다. 항목을 누르면 바로 전환된다. */
+    private void openProfileDrawer() {
+        if (locked) return;
+        drawerProfiles.removeAllViews();
         List<Config.Profile> list = config.profiles();
-        if (list.size() < 2) {
-            Toast.makeText(this, R.string.switch_only_one, Toast.LENGTH_SHORT).show();
-            return;
+        int active = config.activeIndex();
+        float d = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < list.size(); i++) {
+            final int index = i;
+            Config.Profile p = list.get(i);
+            TextView tv = new TextView(this);
+            boolean isActive = i == active;
+            tv.setText((isActive ? "✓  " : "      ") + p.label() + "\n      " + p.url());
+            tv.setTextSize(15);
+            tv.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+            if (isActive) tv.setTypeface(null, android.graphics.Typeface.BOLD);
+            android.util.TypedValue tvv = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tvv, true);
+            tv.setBackgroundResource(tvv.resourceId);
+            tv.setOnClickListener(v -> {
+                drawer.closeDrawers();
+                config.setActive(index);
+                loadUrl(config.url());
+            });
+            drawerProfiles.addView(tv);
         }
-        String[] labels = new String[list.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = list.get(i).label();
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.switch_title)
-                .setSingleChoiceItems(labels, config.activeIndex(), (dialog, which) -> {
-                    config.setActive(which);
-                    loadUrl(config.url());
-                    dialog.dismiss();
-                })
-                .show();
+        drawer.openDrawer(androidx.core.view.GravityCompat.START);
     }
 
     private void openSettings() {
@@ -426,8 +458,8 @@ public class MainActivity extends AppCompatActivity {
         if (id == R.id.action_reload) {
             reload();
             return true;
-        } else if (id == R.id.action_switch) {
-            showProfileSwitcher();
+        } else if (id == R.id.action_switch || id == android.R.id.home) {
+            openProfileDrawer();
             return true;
         } else if (id == R.id.action_home) {
             loadUrl(config.url());
