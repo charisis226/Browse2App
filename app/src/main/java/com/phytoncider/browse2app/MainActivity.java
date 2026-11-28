@@ -24,7 +24,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -108,8 +107,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         menuButton.setOnClickListener(v -> {
-            PopupMenu pm = new PopupMenu(this, v);
+            androidx.appcompat.widget.PopupMenu pm = new androidx.appcompat.widget.PopupMenu(this, v);
             pm.getMenuInflater().inflate(R.menu.main, pm.getMenu());
+            showMenuIcons(pm.getMenu());
             pm.setOnMenuItemClickListener(this::onOptionsItemSelected);
             pm.show();
         });
@@ -472,13 +472,25 @@ public class MainActivity extends AppCompatActivity {
             Config.Profile p = list.get(i);
             TextView tv = new TextView(this);
             boolean isActive = i == active;
-            tv.setText((isActive ? "✓  " : "      ") + p.label() + "\n      " + p.url());
-            tv.setTextSize(15);
+            // 이름은 크고 굵게, 주소는 작고 흐리게
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+            sb.append(p.label());
+            sb.setSpan(new android.text.style.AbsoluteSizeSpan(18, true), 0, sb.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int urlStart = sb.length() + 1;
+            sb.append("\n").append(p.url());
+            sb.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), urlStart, sb.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFF8A8A8A), urlStart, sb.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            tv.setText(sb);
             tv.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
-            if (isActive) tv.setTypeface(null, android.graphics.Typeface.BOLD);
             android.util.TypedValue tvv = new android.util.TypedValue();
             getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tvv, true);
-            tv.setBackgroundResource(tvv.resourceId);
+            if (isActive) tv.setBackgroundColor(0x331E88E5); // 현재 사이트는 옅은 파란 배경
+            else tv.setBackgroundResource(tvv.resourceId);
             tv.setOnClickListener(v -> {
                 drawer.closeDrawers();
                 config.setActive(index);
@@ -496,7 +508,16 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.main, menu);
+        showMenuIcons(menu);
         return true;
+    }
+
+    /** 오버플로(⋮) 메뉴에서도 항목 아이콘이 보이도록 한다. */
+    @android.annotation.SuppressLint("RestrictedApi")
+    private static void showMenuIcons(Menu menu) {
+        if (menu instanceof androidx.appcompat.view.menu.MenuBuilder) {
+            ((androidx.appcompat.view.menu.MenuBuilder) menu).setOptionalIconsVisible(true);
+        }
     }
 
     @Override

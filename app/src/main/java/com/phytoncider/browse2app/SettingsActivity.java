@@ -263,10 +263,35 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.err_last_profile, Toast.LENGTH_SHORT).show();
             return;
         }
-        profiles.remove(current);
-        current = Math.max(0, current - 1);
-        refreshProfileSpinner();
-        loadFields();
+        final Config.Profile target = profiles.get(current);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.delete_title)
+                .setMessage(getString(R.string.delete_msg, target.label()))
+                .setPositiveButton(R.string.btn_delete, (d, w) -> {
+                    profiles.remove(target);
+                    current = Math.max(0, Math.min(current, profiles.size() - 1));
+                    persistAfterDelete();
+                    refreshProfileSpinner();
+                    loadFields();
+                    Toast.makeText(this, R.string.deleted_toast, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(R.string.import_cancel, null)
+                .show();
+    }
+
+    /** 삭제는 확인 후 바로 저장한다. (다른 입력칸의 편집 내용은 건드리지 않는다.) */
+    private void persistAfterDelete() {
+        List<Config.Profile> kept = new ArrayList<>();
+        for (Config.Profile p : profiles) {
+            if (!p.host.isEmpty()) kept.add(p);
+        }
+        if (kept.isEmpty()) return; // 저장된 사이트가 하나도 없으면 그대로 둔다
+        int idx = kept.indexOf(activeRef);
+        if (idx < 0) {
+            idx = 0;
+            activeRef = kept.get(0);
+        }
+        config.saveProfiles(kept, idx);
     }
 
     /**
