@@ -15,7 +15,10 @@
     <string name="label_host">URL 또는 IP (예: 192.168.0.10, example.com)</string>
     <string name="label_port">포트 (비워두면 기본 포트)</string>
     <string name="label_path">추가 주소 (예: remote 또는 /remote, / 생략 가능)</string>
-    <string name="label_ignore_ssl">HTTPS 인증서 오류 무시 (자체 서명 인증서용)</string>
+    <string name="label_cert">신뢰한 서버 인증서</string>
+    <string name="cert_none">없음 (자체 서명 인증서 서버에 접속하면 지문을 확인한 뒤 등록할 수 있습니다)</string>
+    <string name="cert_trusted">SHA-256 지문\n%1$s</string>
+    <string name="btn_clear_cert">신뢰 해제</string>
     <string name="label_preview">접속 주소</string>
     <string name="label_common">공통 설정</string>
     <string name="label_keep_screen_on">화면 켜짐 유지</string>
@@ -48,7 +51,14 @@
     <string name="error_title">접속할 수 없습니다</string>
     <string name="btn_retry">다시 시도</string>
     <string name="btn_open_settings">설정 열기</string>
-    <string name="error_ssl">HTTPS 인증서 오류입니다. 설정에서 \'인증서 오류 무시\'를 켜면 접속할 수 있습니다.</string>
+    <string name="error_ssl">HTTPS 인증서를 확인할 수 없어 접속을 막았습니다.</string>
+    <string name="trust_title">이 서버의 인증서를 신뢰할까요?</string>
+    <string name="trust_msg">%1$s\n\n발급 대상: %2$s\n발급 기관: %3$s\n\nSHA-256 지문:\n%4$s\n\n서버 관리자에게 받은 지문과 정확히 같을 때만 신뢰하세요. 등록하면 이 인증서에 한해 접속을 허용합니다.</string>
+    <string name="trust_yes">신뢰하고 접속</string>
+    <string name="ssl_reason_untrusted">공인 기관이 발급하지 않은 인증서입니다 (자체 서명 등).</string>
+    <string name="ssl_reason_expired">인증서가 만료되었습니다.</string>
+    <string name="ssl_reason_notyet">인증서가 아직 유효하지 않습니다.</string>
+    <string name="ssl_reason_mismatch">인증서의 도메인이 접속한 주소와 다릅니다.</string>
 
     <string name="lock_title">잠겨 있습니다</string>
     <string name="btn_unlock">잠금 해제</string>

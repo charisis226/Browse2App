@@ -20,7 +20,8 @@ public class Config {
         public String host = "";
         public String port = "";
         public String path = "";
-        public boolean ignoreSsl = false;
+        /** 사용자가 직접 신뢰하기로 한 서버 인증서의 SHA-256 지문 (없으면 빈 문자열). */
+        public String trustedCert = "";
 
         public String url() {
             UrlUtil.Parsed p = new UrlUtil.Parsed();
@@ -40,7 +41,7 @@ public class Config {
         JSONObject toJson() throws JSONException {
             return new JSONObject()
                     .put("name", name).put("scheme", scheme).put("host", host)
-                    .put("port", port).put("path", path).put("ignoreSsl", ignoreSsl);
+                    .put("port", port).put("path", path).put("trustedCert", trustedCert);
         }
 
         static Profile fromJson(JSONObject o) {
@@ -50,7 +51,7 @@ public class Config {
             p.host = o.optString("host", "");
             p.port = o.optString("port", "");
             p.path = o.optString("path", "");
-            p.ignoreSsl = o.optBoolean("ignoreSsl", false);
+            p.trustedCert = o.optString("trustedCert", "");
             return p;
         }
     }
@@ -124,8 +125,8 @@ public class Config {
             p.host = p.host.trim();
             // 호스트 칸에 경로·계정·공백 등이 섞인 항목은 거른다.
             if (p.host.isEmpty() || p.host.matches(".*[\\s/@?#\\\\].*")) continue;
-            // 보안: 파일로 들어온 '인증서 오류 무시'는 신뢰하지 않고 항상 끈다.
-            p.ignoreSsl = false;
+            // 보안: 파일로 들어온 인증서 신뢰 정보는 믿지 않고 항상 비운다.
+            p.trustedCert = "";
             if (!"https".equals(p.scheme)) p.scheme = "http";
             String port = p.port.trim();
             if (!port.isEmpty()) {
@@ -153,9 +154,19 @@ public class Config {
         return p == null ? "" : p.url();
     }
 
-    public boolean ignoreSsl() {
+    /** 현재 사이트에서 신뢰하기로 한 인증서 지문. 없으면 빈 문자열. */
+    public String trustedCert() {
         Profile p = activeProfile();
-        return p != null && p.ignoreSsl;
+        return p == null ? "" : p.trustedCert;
+    }
+
+    /** 현재 사이트의 신뢰 인증서 지문을 저장한다. */
+    public void setTrustedCert(String fingerprint) {
+        List<Profile> l = profiles();
+        if (l.isEmpty()) return;
+        int a = activeIndex();
+        l.get(a).trustedCert = fingerprint == null ? "" : fingerprint;
+        saveProfiles(l, a);
     }
 
     // ---- 공통 설정 ----

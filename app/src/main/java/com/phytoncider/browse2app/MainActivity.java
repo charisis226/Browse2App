@@ -77,6 +77,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        EdgeInsets.apply(this);
         config = new Config(this);
 
         webView = findViewById(R.id.webview);
@@ -218,11 +219,20 @@ public class MainActivity extends AppCompatActivity {
                 Config.Profile ap = config.activeProfile();
                 boolean sameHost = ap != null && errHost != null
                         && errHost.equalsIgnoreCase(ap.host.trim());
-                if (config.ignoreSsl() && sameHost) {
+                String fp = CertUtil.sha256(error.getCertificate());
+
+                // 사용자가 직접 지문을 확인해 등록한 바로 그 인증서일 때만 통과시킨다.
+                if (sameHost && CertUtil.same(fp, config.trustedCert())) {
                     handler.proceed();
+                    return;
+                }
+
+                sslFailed = true;
+                handler.cancel();
+                if (sameHost && fp != null && error.getUrl().startsWith("https")
+                        && view.getUrl() != null) {
+                    askTrustCertificate(error, fp);
                 } else {
-                    sslFailed = true;
-                    handler.cancel();
                     showError(getString(R.string.error_ssl));
                 }
             }
@@ -404,6 +414,40 @@ public class MainActivity extends AppCompatActivity {
     private void reload() {
         if (errorView.getVisibility() == View.VISIBLE) loadUrl(config.url());
         else webView.reload();
+    }
+
+    private boolean trustDialogShowing;
+
+    /** 인증서 오류가 났을 때 지문을 보여주고, 사용자가 확인하면 그 인증서만 신뢰 목록에 등록한다. */
+    private void askTrustCertificate(SslError error, String fingerprint) {
+        showError(getString(R.string.error_ssl));
+        if (trustDialogShowing) return;
+        trustDialogShowing = true;
+
+        android.net.http.SslCertificate c = error.getCertificate();
+        String reason;
+        switch (error.getPrimaryError()) {
+            case SslError.SSL_EXPIRED: reason = getString(R.string.ssl_reason_expired); break;
+            case SslError.SSL_NOTYETVALID: reason = getString(R.string.ssl_reason_notyet); break;
+            case SslError.SSL_IDMISMATCH: reason = getString(R.string.ssl_reason_mismatch); break;
+            default: reason = getString(R.string.ssl_reason_untrusted); break;
+        }
+        String msg = getString(R.string.trust_msg,
+                reason,
+                c.getIssuedTo() == null ? "-" : c.getIssuedTo().getCName(),
+                c.getIssuedBy() == null ? "-" : c.getIssuedBy().getCName(),
+                fingerprint);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.trust_title)
+                .setMessage(msg)
+                .setPositiveButton(R.string.trust_yes, (d, w) -> {
+                    config.setTrustedCert(fingerprint);
+                    loadUrl(config.url());
+                })
+                .setNegativeButton(R.string.import_cancel, null)
+                .setOnDismissListener(d -> trustDialogShowing = false)
+                .show();
     }
 
     private void showError(String detail) {

@@ -82,12 +82,26 @@
             android:inputType="textUri"
             android:singleLine="true" />
 
-        <CheckBox
-            android:id="@+id/check_ignore_ssl"
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/label_cert"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/text_cert"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/label_ignore_ssl" />
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_clear_cert"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_clear_cert"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="wrap_content"

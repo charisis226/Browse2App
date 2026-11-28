@@ -4,16 +4,16 @@ plugins {
 
 // CI에서 -PversionCode=<빌드번호> 로 넘기면 빌드마다 자동으로 올라간다.
 def buildNumber = (project.findProperty('versionCode') ?: '1').toInteger()
-def baseVersion = '1.2'
+def baseVersion = '1.3'
 
 android {
     namespace 'com.phytoncider.browse2app'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.phytoncider.browse2app"
         minSdk 24
-        targetSdk 34
+        targetSdk 36
         versionCode buildNumber
         versionName "${baseVersion}.${buildNumber}"
     }

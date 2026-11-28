@@ -46,8 +46,9 @@ public class SettingsActivity extends AppCompatActivity {
     private Spinner spinnerProfile;
     private ArrayAdapter<String> profileAdapter;
     private EditText editName, editHost, editPort, editPath;
-    private CheckBox checkHttps, checkIgnoreSsl, checkKeepScreenOn, checkFullscreen, checkBiometric;
-    private TextView textPreview;
+    private CheckBox checkHttps, checkKeepScreenOn, checkFullscreen, checkBiometric;
+    private TextView textPreview, textCert;
+    private android.widget.Button btnClearCert;
 
     private Config.Profile activeRef;
     private ActivityResultLauncher<String> exportLauncher;
@@ -57,6 +58,7 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        EdgeInsets.apply(this);
         config = new Config(this);
 
         if (getSupportActionBar() != null) {
@@ -69,7 +71,8 @@ public class SettingsActivity extends AppCompatActivity {
         editHost = findViewById(R.id.edit_host);
         editPort = findViewById(R.id.edit_port);
         editPath = findViewById(R.id.edit_path);
-        checkIgnoreSsl = findViewById(R.id.check_ignore_ssl);
+        textCert = findViewById(R.id.text_cert);
+        btnClearCert = findViewById(R.id.btn_clear_cert);
         checkKeepScreenOn = findViewById(R.id.check_keep_screen_on);
         checkFullscreen = findViewById(R.id.check_fullscreen);
         checkBiometric = findViewById(R.id.check_biometric);
@@ -125,6 +128,10 @@ public class SettingsActivity extends AppCompatActivity {
         editPath.addTextChangedListener(watcher);
         checkHttps.setOnCheckedChangeListener((b, checked) -> updatePreview());
 
+        btnClearCert.setOnClickListener(v -> {
+            profiles.get(current).trustedCert = "";
+            showCert(profiles.get(current));
+        });
         findViewById(R.id.btn_delete).setOnClickListener(v -> deleteCurrent());
 
         exportLauncher = registerForActivityResult(
@@ -162,7 +169,7 @@ public class SettingsActivity extends AppCompatActivity {
         editHost.setText(p.host);
         editPort.setText(p.port);
         editPath.setText(p.path);
-        checkIgnoreSsl.setChecked(p.ignoreSsl);
+        showCert(p);
         updatePreview();
     }
 
@@ -183,7 +190,13 @@ public class SettingsActivity extends AppCompatActivity {
         p.host = r.host.trim();
         p.port = r.port;
         p.path = r.path;
-        p.ignoreSsl = checkIgnoreSsl.isChecked();
+    }
+
+    private void showCert(Config.Profile p) {
+        boolean has = !p.trustedCert.isEmpty();
+        textCert.setText(has ? getString(R.string.cert_trusted, p.trustedCert)
+                : getString(R.string.cert_none));
+        btnClearCert.setVisibility(has ? View.VISIBLE : View.GONE);
     }
 
     private void updatePreview() {
