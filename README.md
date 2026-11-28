@@ -36,3 +36,12 @@ APK를 폰으로 옮겨 실행하고, "출처를 알 수 없는 앱 설치"를 �
 ## 참고
 - 앱 이름/아이콘/패키지명: `strings.xml`의 `app_name`, `drawable/ic_launcher.xml`, `app/build.gradle`의 `applicationId`.
 - 보안상 평문 http는 같은 사설망/VPN 안에서만 쓰는 것을 권장합니다.
+
+## 설치 (가장 쉬운 방법)
+폰 브라우저에서 아래 링크를 열어 APK를 받아 설치합니다 ("출처를 알 수 없는 앱 설치" 허용 필요).
+
+https://github.com/charisis226/Browse2App/releases/latest/download/Browse2App.apk
+
+- `main`에 푸시할 때마다 GitHub Actions가 서명된 APK를 빌드해 Release에 올립니다.
+- 고정 서명 키를 쓰므로 새 버전을 기존 앱 위에 그대로 덮어 설치할 수 있습니다 (설정 유지).
+- 버전은 `1.1.<빌드번호>` 형식으로 자동 증가합니다.
