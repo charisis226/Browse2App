@@ -261,8 +261,7 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private static void appendLine(android.text.SpannableStringBuilder sb, String text, int color, boolean bold) {
-        if (sb.length() > 0) sb.append('
-');
+        if (sb.length() > 0) sb.append("\n");
         int start = sb.length();
         sb.append(text);
         sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, sb.length(),
