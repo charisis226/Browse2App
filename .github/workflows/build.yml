@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    # 문서만 바뀐 푸시는 새 빌드·Release를 만들지 않는다.
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
 
 # 기본 권한은 읽기 전용. 쓰기 권한은 release 잡에만 부여한다.
 permissions:
