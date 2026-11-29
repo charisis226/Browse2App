@@ -108,16 +108,9 @@ public class SettingsActivity extends AppCompatActivity {
         spinnerProfile.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
-                if (loading || pos == current) return;
+                if (loading || pos == current || pos >= profiles.size()) return;
                 commitFields();
-                if (pos >= profiles.size()) {
-                    Config.Profile np = new Config.Profile();
-                    np.name = "사이트 " + (profiles.size() + 1);
-                    profiles.add(np);
-                    current = profiles.size() - 1;
-                } else {
-                    current = pos;
-                }
+                current = pos;
                 refreshProfileSpinner();
                 loadFields();
             }
@@ -140,6 +133,7 @@ public class SettingsActivity extends AppCompatActivity {
             showCert(profiles.get(current));
         });
         btnPing.setOnClickListener(v -> runPing());
+        findViewById(R.id.btn_add).setOnClickListener(v -> addSite());
         findViewById(R.id.btn_delete).setOnClickListener(v -> deleteCurrent());
 
         exportLauncher = registerForActivityResult(
@@ -164,7 +158,6 @@ public class SettingsActivity extends AppCompatActivity {
         loading = true;
         profileAdapter.clear();
         for (Config.Profile p : profiles) profileAdapter.add(p.label());
-        profileAdapter.add(getString(R.string.profile_add));
         profileAdapter.notifyDataSetChanged();
         spinnerProfile.setSelection(current);
         loading = false;
@@ -238,33 +231,66 @@ public class SettingsActivity extends AppCompatActivity {
         });
     }
 
-    private String formatPing(NetCheck.Result res, int port) {
-        if (!res.dnsOk) return getString(R.string.ping_dns_fail);
-        StringBuilder sb = new StringBuilder();
-        sb.append(getString(R.string.ping_dns_ok, res.ip, res.dnsMs)).append('\n');
+    private CharSequence formatPing(NetCheck.Result res, int port) {
+        int ok = androidx.core.content.ContextCompat.getColor(this, R.color.status_ok);
+        int warn = androidx.core.content.ContextCompat.getColor(this, R.color.status_warn);
+        int err = androidx.core.content.ContextCompat.getColor(this, R.color.status_err);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+
+        if (!res.dnsOk) {
+            appendLine(sb, getString(R.string.ping_dns_fail), err, true);
+            return sb;
+        }
+        appendLine(sb, getString(R.string.ping_dns_ok, res.ip, res.dnsMs), ok, false);
         if (res.pingMs >= 0) {
-            sb.append(getString(R.string.ping_icmp_ok,
-                    String.format(java.util.Locale.ROOT, "%.1f", res.pingMs)));
+            appendLine(sb, getString(R.string.ping_icmp_ok,
+                    String.format(java.util.Locale.ROOT, "%.1f", res.pingMs)), ok, false);
         } else {
-            sb.append(getString(R.string.ping_icmp_none));
+            appendLine(sb, getString(R.string.ping_icmp_none), warn, false);
         }
-        sb.append('\n');
         if (res.tcpOk) {
-            sb.append(getString(R.string.ping_tcp_ok, port, res.tcpMs));
+            appendLine(sb, getString(R.string.ping_tcp_ok, port, res.tcpMs), ok, true);
         } else if ("timeout".equals(res.tcpError)) {
-            sb.append(getString(R.string.ping_tcp_timeout, port));
+            appendLine(sb, getString(R.string.ping_tcp_timeout, port), err, true);
         } else if ("refused".equals(res.tcpError)) {
-            sb.append(getString(R.string.ping_tcp_refused, port));
+            appendLine(sb, getString(R.string.ping_tcp_refused, port), err, true);
         } else {
-            sb.append(getString(R.string.ping_tcp_error, port));
+            appendLine(sb, getString(R.string.ping_tcp_error, port), err, true);
         }
-        return sb.toString();
+        return sb;
+    }
+
+    private static void appendLine(android.text.SpannableStringBuilder sb, String text, int color, boolean bold) {
+        if (sb.length() > 0) sb.append('
+');
+        int start = sb.length();
+        sb.append(text);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, sb.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (bold) {
+            sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, sb.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
     }
 
     @Override
     protected void onDestroy() {
         netExecutor.shutdownNow();
         super.onDestroy();
+    }
+
+    /** 새 사이트를 목록 끝에 만들고 바로 편집할 수 있게 한다. */
+    private void addSite() {
+        commitFields();
+        Config.Profile np = new Config.Profile();
+        np.name = "사이트 " + (profiles.size() + 1);
+        profiles.add(np);
+        current = profiles.size() - 1;
+        refreshProfileSpinner();
+        loadFields();
+        textPing.setVisibility(View.GONE);
+        editName.requestFocus();
+        editName.selectAll();
     }
 
     private void showCert(Config.Profile p) {

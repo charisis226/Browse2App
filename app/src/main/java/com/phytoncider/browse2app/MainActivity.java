@@ -167,6 +167,11 @@ public class MainActivity extends AppCompatActivity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setAllowFileAccess(false);
 
+        // 비밀번호 관리자(Google, 삼성 패스, Bitwarden 등)의 자동 완성·저장 제안을 허용한다.
+        if (Build.VERSION.SDK_INT >= 26) {
+            webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
+
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(webView, true);

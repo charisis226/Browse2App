@@ -9,6 +9,7 @@
 
     <string name="label_profile">내 사이트</string>
     <string name="profile_add">+ 새 사이트 추가</string>
+    <string name="btn_add">+ 추가</string>
     <string name="btn_delete">삭제</string>
     <string name="delete_title">사이트 삭제</string>
     <string name="delete_msg">‘%1$s’ 사이트를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.</string>
