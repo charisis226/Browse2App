@@ -47,13 +47,14 @@
         android:id="@+id/error_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?android:attr/colorBackground"
+        android:background="@color/ui_bg"
         android:gravity="center"
         android:orientation="vertical"
         android:padding="24dp"
         android:visibility="gone">
 
         <TextView
+            android:id="@+id/error_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/error_title"
@@ -117,7 +118,7 @@
         android:id="@+id/lock_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?android:attr/colorBackground"
+        android:background="@color/ui_bg"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
@@ -125,6 +126,7 @@
         android:visibility="gone">
 
         <TextView
+            android:id="@+id/lock_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/lock_title"
@@ -143,15 +145,17 @@
 
     <!-- 왼쪽 서랍: 프로필 목록 -->
     <LinearLayout
+        android:id="@+id/drawer_panel"
         android:layout_width="280dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:background="?android:attr/colorBackground"
+        android:background="@color/ui_bg"
         android:clickable="true"
         android:focusable="true"
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/drawer_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="16dp"

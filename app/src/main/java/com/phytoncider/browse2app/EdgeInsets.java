@@ -43,8 +43,10 @@ final class EdgeInsets {
         private final Paint bar = new Paint();
         private int top;
 
-        Background(int baseColor) {
-            base.setColor(baseColor);
+        private final android.content.Context ctx;
+
+        Background(android.content.Context ctx) {
+            this.ctx = ctx;
             bar.setColor(STATUS_BAR_COLOR);
         }
 
@@ -58,6 +60,8 @@ final class EdgeInsets {
         @Override
         public void draw(@NonNull Canvas c) {
             android.graphics.Rect r = getBounds();
+            // 그릴 때마다 현재 라이트/다크 색을 읽어 테마가 바뀌어도 따라가게 한다.
+            base.setColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.ui_bg));
             c.drawRect(r, base);
             if (top > 0) c.drawRect(r.left, r.top, r.right, r.top + top, bar);
         }
@@ -71,9 +75,7 @@ final class EdgeInsets {
         View decor = activity.getWindow().getDecorView();
         WindowCompat.setDecorFitsSystemWindows(activity.getWindow(), false);
 
-        TypedValue tv = new TypedValue();
-        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, tv, true);
-        final Background bg = new Background(tv.data);
+        final Background bg = new Background(activity);
         activity.getWindow().setBackgroundDrawable(bg);
 
         // 상태바 아이콘은 밝게(파란 띠 위), 내비게이션 바 아이콘은 테마에 맞게

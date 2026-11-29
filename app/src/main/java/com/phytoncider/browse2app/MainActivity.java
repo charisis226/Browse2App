@@ -90,6 +90,7 @@ public class MainActivity extends AppCompatActivity {
         hamburgerButton = findViewById(R.id.hamburger_button);
         drawer = findViewById(R.id.drawer);
         drawerProfiles = findViewById(R.id.drawer_profiles);
+        applyThemeColors();
 
         // 웹 화면 제스처와 겹치지 않도록 스와이프로는 열지 않고, 햄버거 버튼으로만 연다.
         drawer.setDrawerLockMode(androidx.drawerlayout.widget.DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
@@ -470,9 +471,35 @@ public class MainActivity extends AppCompatActivity {
         errorView.setVisibility(View.GONE);
     }
 
+    /**
+     * 라이트/다크 전환 시 이 화면은 다시 만들어지지 않으므로(configChanges=uiMode),
+     * 이미 그려 둔 뷰의 색을 현재 테마 값으로 직접 다시 칠한다.
+     */
+    private void applyThemeColors() {
+        int bg = ContextCompat.getColor(this, R.color.ui_bg);
+        int text = ContextCompat.getColor(this, R.color.ui_text);
+        findViewById(R.id.drawer_panel).setBackgroundColor(bg);
+        findViewById(R.id.error_view).setBackgroundColor(bg);
+        findViewById(R.id.lock_view).setBackgroundColor(bg);
+        ((TextView) findViewById(R.id.drawer_title)).setTextColor(text);
+        ((TextView) findViewById(R.id.drawer_reorder)).setTextColor(text);
+        ((TextView) findViewById(R.id.drawer_settings)).setTextColor(text);
+        ((TextView) findViewById(R.id.error_title)).setTextColor(text);
+        errorDetail.setTextColor(text);
+        ((TextView) findViewById(R.id.lock_title)).setTextColor(text);
+    }
+
+    @Override
+    public void onConfigurationChanged(@androidx.annotation.NonNull android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyThemeColors();
+        androidx.core.view.ViewCompat.requestApplyInsets(getWindow().getDecorView());
+    }
+
     /** 왼쪽 서랍을 열고 프로필 목록을 채운다. 항목을 누르면 바로 전환된다. */
     private void openProfileDrawer() {
         if (locked) return;
+        applyThemeColors();
         drawerProfiles.removeAllViews();
         List<Config.Profile> list = config.profiles();
         int active = config.activeIndex();
@@ -493,13 +520,14 @@ public class MainActivity extends AppCompatActivity {
             sb.append("\n").append(p.url());
             sb.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), urlStart, sb.length(),
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFF8A8A8A), urlStart, sb.length(),
+            sb.setSpan(new android.text.style.ForegroundColorSpan(ContextCompat.getColor(this, R.color.ui_text_secondary)), urlStart, sb.length(),
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            tv.setTextColor(ContextCompat.getColor(this, R.color.ui_text));
             tv.setText(sb);
             tv.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
             android.util.TypedValue tvv = new android.util.TypedValue();
             getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tvv, true);
-            if (isActive) tv.setBackgroundColor(0x331E88E5); // 현재 사이트는 옅은 파란 배경
+            if (isActive) tv.setBackgroundColor(ContextCompat.getColor(this, R.color.ui_active_bg)); // 현재 사이트는 옅은 파란 배경
             else tv.setBackgroundResource(tvv.resourceId);
             tv.setOnClickListener(v -> {
                 drawer.closeDrawers();
