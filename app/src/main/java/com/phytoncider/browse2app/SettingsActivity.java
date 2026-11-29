@@ -51,6 +51,10 @@ public class SettingsActivity extends AppCompatActivity {
     private android.widget.Button btnClearCert;
 
     private Config.Profile activeRef;
+    private android.widget.Button btnPing;
+    private TextView textPing;
+    private final java.util.concurrent.ExecutorService netExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private ActivityResultLauncher<String> exportLauncher;
     private ActivityResultLauncher<String[]> importLauncher;
 
@@ -73,6 +77,8 @@ public class SettingsActivity extends AppCompatActivity {
         editPort = findViewById(R.id.edit_port);
         editPath = findViewById(R.id.edit_path);
         textCert = findViewById(R.id.text_cert);
+        btnPing = findViewById(R.id.btn_ping);
+        textPing = findViewById(R.id.text_ping);
         btnClearCert = findViewById(R.id.btn_clear_cert);
         checkKeepScreenOn = findViewById(R.id.check_keep_screen_on);
         checkFullscreen = findViewById(R.id.check_fullscreen);
@@ -133,6 +139,7 @@ public class SettingsActivity extends AppCompatActivity {
             profiles.get(current).trustedCert = "";
             showCert(profiles.get(current));
         });
+        btnPing.setOnClickListener(v -> runPing());
         findViewById(R.id.btn_delete).setOnClickListener(v -> deleteCurrent());
 
         exportLauncher = registerForActivityResult(
@@ -191,6 +198,73 @@ public class SettingsActivity extends AppCompatActivity {
         p.host = r.host.trim();
         p.port = r.port;
         p.path = r.path;
+    }
+
+    /** IP/도메인 칸의 값으로 주소 확인, ping, 포트 연결을 차례로 확인해 결과를 보여 준다. */
+    private void runPing() {
+        UrlUtil.Parsed r = resolve();
+        String host = r.host.trim();
+        if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
+        if (host.isEmpty()) {
+            editHost.setError(getString(R.string.err_host_empty));
+            return;
+        }
+        int port;
+        try {
+            port = r.port.trim().isEmpty()
+                    ? ("https".equals(r.scheme) ? 443 : 80)
+                    : Integer.parseInt(r.port.trim());
+        } catch (NumberFormatException e) {
+            editPort.setError(getString(R.string.err_port_range));
+            return;
+        }
+        if (port < 1 || port > 65535) {
+            editPort.setError(getString(R.string.err_port_range));
+            return;
+        }
+
+        final String h = host;
+        final int p = port;
+        btnPing.setEnabled(false);
+        textPing.setVisibility(View.VISIBLE);
+        textPing.setText(R.string.ping_checking);
+        netExecutor.execute(() -> {
+            NetCheck.Result res = NetCheck.run(h, p);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                textPing.setText(formatPing(res, p));
+                btnPing.setEnabled(true);
+            });
+        });
+    }
+
+    private String formatPing(NetCheck.Result res, int port) {
+        if (!res.dnsOk) return getString(R.string.ping_dns_fail);
+        StringBuilder sb = new StringBuilder();
+        sb.append(getString(R.string.ping_dns_ok, res.ip, res.dnsMs)).append('\n');
+        if (res.pingMs >= 0) {
+            sb.append(getString(R.string.ping_icmp_ok,
+                    String.format(java.util.Locale.ROOT, "%.1f", res.pingMs)));
+        } else {
+            sb.append(getString(R.string.ping_icmp_none));
+        }
+        sb.append('\n');
+        if (res.tcpOk) {
+            sb.append(getString(R.string.ping_tcp_ok, port, res.tcpMs));
+        } else if ("timeout".equals(res.tcpError)) {
+            sb.append(getString(R.string.ping_tcp_timeout, port));
+        } else if ("refused".equals(res.tcpError)) {
+            sb.append(getString(R.string.ping_tcp_refused, port));
+        } else {
+            sb.append(getString(R.string.ping_tcp_error, port));
+        }
+        return sb.toString();
+    }
+
+    @Override
+    protected void onDestroy() {
+        netExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private void showCert(Config.Profile p) {

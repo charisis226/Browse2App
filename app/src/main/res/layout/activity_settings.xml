@@ -67,16 +67,40 @@
             android:layout_marginTop="8dp"
             android:text="@string/label_https" />
 
-        <EditText
-            android:id="@+id/edit_host"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:autofillHints="url"
-            android:hint="@string/label_host"
-            android:importantForAutofill="no"
-            android:inputType="textUri"
-            android:singleLine="true" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/edit_host"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:autofillHints="url"
+                android:hint="@string/label_host"
+                android:importantForAutofill="no"
+                android:inputType="textUri"
+                android:singleLine="true" />
+
+            <Button
+                android:id="@+id/btn_ping"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_ping" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/text_ping"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textIsSelectable="true"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <EditText
             android:id="@+id/edit_port"
