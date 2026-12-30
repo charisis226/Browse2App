@@ -75,8 +75,6 @@ public class MainActivity extends AppCompatActivity {
     private String committedUrl;
     /** 웹 페이지 때문에 띄운 확인 창(인증서, 로그인). 다른 주소로 바뀌면 닫는다. */
     private AlertDialog pageDialog;
-    /** 암호화되지 않은 http로 요청이 나간 서버들. (웹 화면의 백그라운드 스레드에서 기록) */
-    private final java.util.Set<String> plainHttpHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** 웹 페이지가 요청한 전체화면(동영상, 원격 화면 등)에 띄운 뷰. 없으면 null. */
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
@@ -262,15 +260,6 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
-            @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                Uri u = request.getUrl();
-                if ("http".equals(u.getScheme()) && u.getHost() != null) {
-                    plainHttpHosts.add(u.getHost().toLowerCase(java.util.Locale.ROOT));
-                }
-                return null; // 가로채지 않고 그대로 보낸다
-            }
-
             /** 공유기·NAS처럼 브라우저 로그인 창(HTTP 인증)을 쓰는 사이트. */
             @Override
             public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
@@ -281,6 +270,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 boolean crashed = Build.VERSION.SDK_INT >= 26 && detail.didCrash();
+                closePageDialog();
                 hideCustomView();
                 webContainer.removeView(view);
                 view.destroy();
@@ -533,6 +523,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        closePageDialog();
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
@@ -542,11 +533,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadUrl(String url) {
-        if (pageDialog != null) {
-            AlertDialog d = pageDialog;
-            pageDialog = null;
-            d.cancel(); // 이전 페이지가 띄운 창에 답한 것이 새 사이트에 적용되지 않게 한다
-        }
+        closePageDialog(); // 이전 페이지가 띄운 창에 답한 것이 새 사이트에 적용되지 않게 한다
         Config.Profile p = config.activeProfile();
         String id = p == null ? null : p.id;
         if (loadedSiteId != null && !loadedSiteId.equals(id)) clearHistoryPending = true;
@@ -560,6 +547,7 @@ public class MainActivity extends AppCompatActivity {
     private void reload() {
         if (errorView.getVisibility() == View.VISIBLE) loadUrl(config.url());
         else {
+            closePageDialog();
             committedUrl = null;
             webView.reload();
         }
@@ -579,19 +567,31 @@ public class MainActivity extends AppCompatActivity {
         applyFullscreen(config.fullscreen());
     }
 
+    private void closePageDialog() {
+        if (pageDialog == null) return;
+        AlertDialog d = pageDialog;
+        pageDialog = null;
+        d.cancel();
+    }
+
     private void askHttpAuth(HttpAuthHandler handler, String host, String realm) {
+        if (pageDialog != null && pageDialog.isShowing()) {
+            handler.cancel(); // 확인 창은 한 번에 하나만 띄운다
+            return;
+        }
         View form = getLayoutInflater().inflate(R.layout.dialog_auth, null);
         EditText user = form.findViewById(R.id.auth_user);
         EditText password = form.findViewById(R.id.auth_password);
         StringBuilder msg = new StringBuilder(host);
-        if (!realm.isEmpty()) msg.append('\n').append(getString(R.string.auth_realm, realm));
         Config.Profile p = config.activeProfile();
         boolean sameHost = p != null && p.host.trim().equalsIgnoreCase(host);
         if (!sameHost) msg.append("\n\n").append(getString(R.string.auth_other_host));
-        // https 사이트 자신이 요청했고 그 서버로 나간 평문 요청이 없을 때만 경고를 뺀다.
-        if (!sameHost || !"https".equals(p.scheme) || plainHttpHosts.contains(host.toLowerCase(java.util.Locale.ROOT))) {
-            msg.append("\n\n").append(getString(R.string.auth_insecure));
-        }
+        // WebView는 요청이 https였는지 알려 주지 않으므로 경고를 항상 보여 준다.
+        msg.append("\n\n").append(getString(R.string.auth_insecure));
+        // 서버가 정한 글은 경고를 밀어내거나 흉내 내지 못하게 맨 뒤에 짧게만 붙인다.
+        String note = realm.replaceAll("[\\p{C}\\p{Z}]+", " ").trim();
+        if (note.length() > 60) note = note.substring(0, 60) + "…";
+        if (!note.isEmpty()) msg.append("\n\n").append(getString(R.string.auth_realm, note));
         pageDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.auth_title)
                 .setMessage(msg)
@@ -609,6 +609,7 @@ public class MainActivity extends AppCompatActivity {
     private void askTrustCertificate(Config.Profile site, SslError error, String fingerprint) {
         showError(getString(R.string.error_ssl));
         if (trustDialogShowing) return;
+        closePageDialog();
         trustDialogShowing = true;
 
         android.net.http.SslCertificate c = error.getCertificate();
