@@ -123,6 +123,19 @@ public class SettingsActivity extends AppCompatActivity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) { updatePreview(); }
         };
+        // 주소 칸에 전체 주소를 바로 붙여넣어도 각 칸으로 나눈다. (한 글자씩 입력 중일 때는 건드리지 않는다.)
+        editHost.addTextChangedListener(new TextWatcher() {
+            private boolean pasted;
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                pasted = count - before > 6;
+            }
+            @Override public void afterTextChanged(Editable s) {
+                if (!pasted || s.toString().indexOf("://") < 0) return;
+                UrlUtil.Parsed p = UrlUtil.parse(UrlUtil.extractUrl(s.toString()));
+                if (UrlUtil.check(p) == UrlUtil.Problem.NONE) editHost.post(() -> fillAddress(p));
+            }
+        });
         editHost.addTextChangedListener(watcher);
         editPort.addTextChangedListener(watcher);
         editPath.addTextChangedListener(watcher);
@@ -134,6 +147,12 @@ public class SettingsActivity extends AppCompatActivity {
         });
         btnPing.setOnClickListener(v -> runPing());
         findViewById(R.id.btn_add).setOnClickListener(v -> addSite());
+        findViewById(R.id.btn_paste_url).setOnClickListener(v -> showPasteDialog());
+        findViewById(R.id.btn_copy_url).setOnClickListener(v -> copyUrl());
+        findViewById(R.id.btn_pin).setOnClickListener(v -> {
+            // 바로가기는 저장된 사이트를 가리키므로 먼저 저장한다.
+            if (save(false)) Shortcuts.requestPin(this, profiles.get(current));
+        });
         findViewById(R.id.btn_delete).setOnClickListener(v -> deleteCurrent());
 
         exportLauncher = registerForActivityResult(
@@ -191,6 +210,102 @@ public class SettingsActivity extends AppCompatActivity {
         p.host = r.host.trim();
         p.port = r.port;
         p.path = r.path;
+    }
+
+    /** 나뉜 주소를 각 입력칸에 넣는다. 주소에 없는 포트·추가 주소는 비워서 이전 값이 섞이지 않게 한다. */
+    private void fillAddress(UrlUtil.Parsed p) {
+        if (!p.scheme.isEmpty()) checkHttps.setChecked("https".equals(p.scheme));
+        editHost.setText(p.host);
+        editPort.setText(p.port);
+        editPath.setText(UrlUtil.normalizePath(p.path));
+        textPing.setVisibility(View.GONE);
+    }
+
+    private void showPasteDialog() {
+        View form = getLayoutInflater().inflate(R.layout.dialog_url, null);
+        EditText input = form.findViewById(R.id.edit_full_url);
+        TextView result = form.findViewById(R.id.text_split);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(R.string.paste_title)
+                .setView(form)
+                .setPositiveButton(R.string.paste_apply, (d, w) -> fillAddress(parseInput(input)))
+                .setNegativeButton(R.string.import_cancel, null);
+        // 이미 주소가 있는 사이트를 실수로 덮어쓰지 않도록 새 사이트로 넣는 길도 준다.
+        boolean canAddNew = !editHost.getText().toString().trim().isEmpty();
+        if (canAddNew) {
+            b.setNeutralButton(R.string.paste_apply_new, (d, w) -> {
+                UrlUtil.Parsed p = parseInput(input);
+                addSite();
+                editName.setText(p.host);
+                fillAddress(p);
+            });
+        }
+        AlertDialog dialog = b.create();
+        dialog.show();
+
+        Runnable refresh = () -> {
+            UrlUtil.Parsed p = parseInput(input);
+            UrlUtil.Problem problem = UrlUtil.check(p);
+            boolean ok = problem == UrlUtil.Problem.NONE;
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ok);
+            if (canAddNew) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(ok);
+            result.setText(describe(p, problem));
+        };
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) { refresh.run(); }
+        });
+        String copied = clipboardText();
+        if (copied.contains("://") && UrlUtil.check(UrlUtil.parse(UrlUtil.extractUrl(copied))) == UrlUtil.Problem.NONE) {
+            input.setText(UrlUtil.extractUrl(copied));
+            input.setSelection(input.length());
+        }
+        refresh.run();
+    }
+
+    private static UrlUtil.Parsed parseInput(EditText input) {
+        return UrlUtil.parse(UrlUtil.extractUrl(input.getText().toString()));
+    }
+
+    private String describe(UrlUtil.Parsed p, UrlUtil.Problem problem) {
+        switch (problem) {
+            case EMPTY: return getString(R.string.paste_err_empty);
+            case SCHEME: return getString(R.string.paste_err_scheme);
+            case HOST: return getString(R.string.paste_err_host);
+            case PORT: return getString(R.string.err_port_range);
+            default: break;
+        }
+        String scheme = p.scheme.isEmpty() ? (checkHttps.isChecked() ? "https" : "http") : p.scheme;
+        return getString(R.string.paste_result,
+                p.scheme.isEmpty() ? getString(R.string.paste_scheme_kept, scheme) : scheme,
+                p.host,
+                p.port.isEmpty() ? getString(R.string.paste_port_default, "https".equals(scheme) ? 443 : 80) : p.port,
+                p.path.isEmpty() ? getString(R.string.paste_path_none) : UrlUtil.normalizePath(p.path));
+    }
+
+    private String clipboardText() {
+        android.content.ClipData clip = clipboard().getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return "";
+        CharSequence t = clip.getItemAt(0).getText();
+        return t == null ? "" : t.toString();
+    }
+
+    private android.content.ClipboardManager clipboard() {
+        return (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+    }
+
+    private void copyUrl() {
+        String url = resolve().toUrl();
+        if (url.isEmpty()) {
+            editHost.setError(getString(R.string.err_host_empty));
+            return;
+        }
+        clipboard().setPrimaryClip(android.content.ClipData.newPlainText("URL", url));
+        // Android 13부터는 시스템이 복사 확인을 직접 보여 준다.
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(this, R.string.copied_toast, Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** IP/도메인 칸의 값으로 주소 확인, ping, 포트 연결을 차례로 확인해 결과를 보여 준다. */
@@ -396,33 +511,25 @@ public class SettingsActivity extends AppCompatActivity {
 
     /**
      * 저장한다. connect가 true면 지금 편집한 사이트로 접속하고 메인 화면으로 돌아가며,
-     * false면 접속 중인 사이트는 그대로 두고 이 화면에 머문다.
+     * false면 접속 중인 사이트는 그대로 두고 이 화면에 머문다. 저장했으면 true.
      */
-    private void save(boolean connect) {
+    private boolean save(boolean connect) {
         commitFields();
         Config.Profile cur = profiles.get(current);
         if (cur.host.isEmpty()) {
             editHost.setError(getString(R.string.err_host_empty));
-            return;
+            return false;
         }
-        if (!cur.port.isEmpty()) {
-            int n;
-            try {
-                n = Integer.parseInt(cur.port);
-            } catch (NumberFormatException e) {
-                n = -1;
-            }
-            if (n < 1 || n > 65535) {
-                editPort.setError(getString(R.string.err_port_range));
-                return;
-            }
+        if (!cur.port.isEmpty() && !UrlUtil.isPort(cur.port)) {
+            editPort.setError(getString(R.string.err_port_range));
+            return false;
         }
         if (checkBiometric.isChecked()
                 && BiometricManager.from(this).canAuthenticate(AUTHENTICATORS)
                 != BiometricManager.BIOMETRIC_SUCCESS) {
             checkBiometric.setChecked(false);
             Toast.makeText(this, R.string.err_no_lock, Toast.LENGTH_LONG).show();
-            return;
+            return false;
         }
 
         // 호스트가 비어 있는 다른 프로필은 정리한다.
@@ -445,6 +552,7 @@ public class SettingsActivity extends AppCompatActivity {
             refreshProfileSpinner();
             Toast.makeText(this, R.string.saved_toast, Toast.LENGTH_SHORT).show();
         }
+        return true;
     }
 
     /** 설정이 아직 없으면 앱을 종료하고, 있으면 이전 화면으로 돌아간다. */

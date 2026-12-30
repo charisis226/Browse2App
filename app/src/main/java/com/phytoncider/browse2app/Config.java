@@ -8,13 +8,18 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /** 접속 프로필 목록과 앱 공통 설정 저장소 (SharedPreferences). */
 public class Config {
 
     /** 접속 대상 하나. */
     public static class Profile {
+        /** 순서·이름이 바뀌어도 변하지 않는 값. 홈 화면 바로가기가 사이트를 찾을 때 쓴다. */
+        public String id = newId();
         public String name = "";
         public String scheme = "http";
         public String host = "";
@@ -40,12 +45,14 @@ public class Config {
 
         JSONObject toJson() throws JSONException {
             return new JSONObject()
-                    .put("name", name).put("scheme", scheme).put("host", host)
+                    .put("id", id).put("name", name).put("scheme", scheme).put("host", host)
                     .put("port", port).put("path", path).put("trustedCert", trustedCert);
         }
 
         static Profile fromJson(JSONObject o) {
             Profile p = new Profile();
+            String savedId = o.optString("id", "");
+            if (savedId.matches("[A-Za-z0-9-]{8,64}")) p.id = savedId;
             p.name = o.optString("name", "");
             p.scheme = o.optString("scheme", "http");
             p.host = o.optString("host", "");
@@ -57,10 +64,28 @@ public class Config {
     }
 
     private static final String PREFS = "browse2app";
+    private final Context app;
     private final SharedPreferences sp;
 
     public Config(Context ctx) {
-        sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        app = ctx.getApplicationContext();
+        sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // 1.3 이하에서 저장한 목록에는 id가 없다. 한 번만 만들어 바로 저장해 둔다.
+        if (!sp.getBoolean("idsAssigned", false)) {
+            List<Profile> l = profiles();
+            if (!l.isEmpty()) saveProfiles(l, activeIndex());
+            sp.edit().putBoolean("idsAssigned", true).apply();
+        }
+    }
+
+    static String newId() {
+        return UUID.randomUUID().toString();
+    }
+
+    public int indexOfId(String id) {
+        List<Profile> l = profiles();
+        for (int i = 0; i < l.size(); i++) if (l.get(i).id.equals(id)) return i;
+        return -1;
     }
 
     // ---- 프로필 ----
@@ -95,6 +120,7 @@ public class Config {
             return;
         }
         sp.edit().putString("profiles", arr.toString()).putInt("active", active).apply();
+        Shortcuts.sync(app, list); // 이름이 바뀌거나 지워진 사이트를 홈 화면 바로가기에 반영
     }
 
     public void setActive(int index) {
@@ -119,8 +145,10 @@ public class Config {
         JSONObject root = new JSONObject(json);
         JSONArray arr = root.has("sites") ? root.getJSONArray("sites") : root.getJSONArray("profiles");
         List<Profile> out = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
         for (int i = 0; i < arr.length(); i++) {
             Profile p = Profile.fromJson(arr.getJSONObject(i));
+            if (!ids.add(p.id)) ids.add(p.id = newId());
             p.name = p.name.trim();
             p.host = p.host.trim();
             // 호스트 칸에 경로·계정·공백 등이 섞인 항목은 거른다.

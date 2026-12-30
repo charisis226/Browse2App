@@ -5,7 +5,7 @@ Browse2App을 Google Play에 등록하기 위한 준비 현황과 할 일을 관
 
 - 앱 ID: `com.phytoncider.browse2app`
 - 계정 유형: **개인 계정**
-- 최종 갱신: 2026-11-29
+- 최종 갱신: 2026-12-31
 - 표기: ✅ 완료 / 🔧 진행 중 / ⬜ 할 일 / 👤 사용자가 직접 해야 함
 
 > 정책·요건은 자주 바뀝니다. 아래 내용은 작성 시점(2026-11)에 확인한 기준이며,
@@ -54,7 +54,7 @@ Browse2App을 Google Play에 등록하기 위한 준비 현황과 할 일을 관
 | `targetSdk` 36 | ✅ | 신규 앱·업데이트는 2026-08-31부터 Android 16(API 36) 필수 |
 | `compileSdk` 36 / AGP 8.10.1 / Gradle 8.11.1 | ✅ | API 36 빌드를 위해 상향 |
 | 가장자리 UI(edge-to-edge) 대응 | ✅ | `EdgeInsets` 로 시스템 바 영역 여백 처리. 실기기 확인 필요 ⬜ |
-| 버전 자동 증가 | ✅ | `versionCode` = 빌드 번호, `versionName` = `1.3.<빌드번호>` |
+| 버전 자동 증가 | ✅ | `versionCode` = 빌드 번호, `versionName` = `1.4.<빌드번호>` |
 | 64비트 | ✅ | 네이티브 코드 없음 |
 
 - 대상 API 요건 공식 안내: <https://support.google.com/googleplay/android-developer/answer/11926878>
@@ -166,7 +166,7 @@ Play는 **Play 앱 서명**을 사용합니다. 처음 앱을 만들 때 어떤 
 - [ ] 타깃 연령: 18세 이상 또는 일반(아동 대상 아님)
 - [ ] 광고 포함 여부: **아니요**
 - [ ] 뉴스 앱 / 정부 앱 / 금융 기능 여부: 아니요
-- [ ] 권한 선언 확인: `INTERNET`, `WRITE_EXTERNAL_STORAGE`(Android 9 이하 다운로드용, `maxSdkVersion=28`), 생체 인증
+- [ ] 권한 선언 확인: `INTERNET`, `ACCESS_NETWORK_STATE`(일반 권한, 별도 신고 없음), `WRITE_EXTERNAL_STORAGE`(Android 9 이하 다운로드용, `maxSdkVersion=28`), 생체 인증
 
 ---
 
@@ -260,6 +260,7 @@ Play는 **Play 앱 서명**을 사용합니다. 처음 앱을 만들 때 어떤 
 
 | 날짜 | 내용 |
 |---|---|
+| 2026-12-31 | v1.4: 전체 주소 붙여넣기·복사, 홈 화면 바로가기, 새로고침 버튼, 실시간 접속 끊김 수정, HTTP 인증·웹 전체화면 지원 |
 | 2026-11-29 | 적응형 런처 아이콘, 512 아이콘, 소개 이미지(1024×500) 제작. 앱 UI 다듬기(서랍 문구·이름/주소 크기, 삭제 확인, 메뉴 아이콘) |
 | 2026-11-29 | 준비 문서 작성. AAB 빌드, targetSdk 36 상향, 인증서 지문 등록 방식 적용, 개인정보처리방침·스토어 설명 초안 작성 |
 

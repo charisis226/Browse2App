@@ -13,8 +13,11 @@ import android.os.SystemClock;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.HttpAuthHandler;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -24,6 +27,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,7 +44,6 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import java.util.List;
 
@@ -58,13 +62,20 @@ public class MainActivity extends AppCompatActivity {
     private long stoppedAt;
 
     private Config config;
+    private FrameLayout webContainer;
     private WebView webView;
-    private SwipeRefreshLayout swipe;
     private ProgressBar progress;
     private View errorView;
     private TextView errorDetail;
 
     private String loadedUrl;
+    private String loadedSiteId;
+    private boolean clearHistoryPending;
+    /** 이번 로드에서 이미 화면에 나온 문서의 주소 (# 뒤 제외). 아직 없으면 null. */
+    private String committedUrl;
+    /** 웹 페이지가 요청한 전체화면(동영상, 원격 화면 등)에 띄운 뷰. 없으면 null. */
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
     private boolean sslFailed;
 
     private ValueCallback<Uri[]> filePathCallback;
@@ -80,8 +91,7 @@ public class MainActivity extends AppCompatActivity {
         setSupportActionBar(findViewById(R.id.toolbar));
         config = new Config(this);
 
-        webView = findViewById(R.id.webview);
-        swipe = findViewById(R.id.swipe);
+        webContainer = findViewById(R.id.web_container);
         progress = findViewById(R.id.progress);
         errorView = findViewById(R.id.error_view);
         errorDetail = findViewById(R.id.error_detail);
@@ -112,6 +122,7 @@ public class MainActivity extends AppCompatActivity {
             androidx.appcompat.widget.PopupMenu pm = new androidx.appcompat.widget.PopupMenu(this, v);
             pm.getMenuInflater().inflate(R.menu.main, pm.getMenu());
             showMenuIcons(pm.getMenu());
+            pm.getMenu().findItem(R.id.action_reload).setIcon(R.drawable.ic_menu_reload); // 밝은 팝업용 색
             pm.setOnMenuItemClickListener(this::onOptionsItemSelected);
             pm.show();
         });
@@ -131,10 +142,8 @@ public class MainActivity extends AppCompatActivity {
             else Toast.makeText(this, "저장 권한이 필요합니다.", Toast.LENGTH_SHORT).show();
         });
 
-        setupWebView();
-
-        swipe.setOnRefreshListener(this::reload);
-        swipe.setOnChildScrollUpCallback((parent, child) -> webView.getScrollY() > 0);
+        createWebView();
+        if (savedInstanceState == null) openFromShortcut(getIntent());
 
         findViewById(R.id.btn_retry).setOnClickListener(v -> loadUrl(config.url()));
         findViewById(R.id.btn_open_settings).setOnClickListener(v -> openSettings());
@@ -142,18 +151,43 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (drawer.isDrawerOpen(androidx.core.view.GravityCompat.START)) {
+                if (customView != null) {
+                    hideCustomView();
+                } else if (drawer.isDrawerOpen(androidx.core.view.GravityCompat.START)) {
                     drawer.closeDrawers();
                 } else if (!locked && errorView.getVisibility() != View.VISIBLE && webView.canGoBack()) {
                     webView.goBack();
                 } else {
-                    finish();
+                    // 화면을 없애면 열려 있던 접속(원격 화면 등)도 끊기므로, 홈으로만 나간다.
+                    moveTaskToBack(true);
                 }
             }
         });
     }
 
-    private void setupWebView() {
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openFromShortcut(intent);
+    }
+
+    /** 홈 화면 바로가기로 들어왔으면 그 사이트를 고른다. 실제 로드는 onResume에서 하고, 이미 열려 있으면 그대로 둔다. */
+    private void openFromShortcut(Intent intent) {
+        if (intent == null || !Shortcuts.ACTION_OPEN.equals(intent.getAction())) return;
+        int index = config.indexOfId(intent.getStringExtra(Shortcuts.EXTRA_ID));
+        if (index < 0) {
+            Toast.makeText(this, R.string.shortcut_deleted, Toast.LENGTH_LONG).show();
+            return;
+        }
+        drawer.closeDrawers();
+        config.setActive(index);
+    }
+
+    private void createWebView() {
+        webView = new WebView(this);
+        webContainer.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -206,17 +240,53 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 sslFailed = false;
+                committedUrl = null;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                swipe.setRefreshing(false);
                 CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                committedUrl = withoutFragment(url);
+                // 사이트를 바꾼 뒤 뒤로 가기를 눌렀을 때 이전 사이트로 돌아가지 않게 한다.
+                if (clearHistoryPending) {
+                    clearHistoryPending = false;
+                    view.clearHistory();
+                }
+            }
+
+            /** 공유기·NAS처럼 브라우저 로그인 창(HTTP 인증)을 쓰는 사이트. */
+            @Override
+            public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
+                askHttpAuth(handler, host, realm);
+            }
+
+            /** 웹 화면 프로세스가 죽어도 앱까지 같이 죽지 않게 새로 만든다. */
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                boolean crashed = Build.VERSION.SDK_INT >= 26 && detail.didCrash();
+                hideCustomView();
+                webContainer.removeView(view);
+                view.destroy();
+                createWebView();
+                if (crashed) {
+                    showError(getString(R.string.error_renderer)); // 바로 다시 열면 계속 죽을 수 있다
+                } else if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    loadUrl(config.url());
+                } else {
+                    loadedUrl = null; // 다음에 화면이 보일 때 다시 연다
+                }
+                return true;
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (!request.isForMainFrame() || sslFailed) return;
+                // 문서가 이미 떠서 동작 중이면, 뒤늦은 전송 오류로 화면을 덮지 않는다.
+                if (withoutFragment(request.getUrl().toString()).equals(committedUrl)) return;
                 showError(error.getDescription() + "\n" + request.getUrl());
             }
 
@@ -246,6 +316,35 @@ public class MainActivity extends AppCompatActivity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null || locked) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                customView = view;
+                customViewCallback = callback;
+                view.setBackgroundColor(android.graphics.Color.BLACK);
+                addContentView(view, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                applyFullscreen(true);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideCustomView();
+            }
+
+            @Override
+            public void onReceivedIcon(WebView view, android.graphics.Bitmap icon) {
+                Config.Profile p = config.activeProfile();
+                String url = view.getUrl();
+                String host = url == null ? null : Uri.parse(url).getHost();
+                if (p != null && icon != null && p.id.equals(loadedSiteId) && p.host.trim().equalsIgnoreCase(host)) {
+                    Shortcuts.saveFavicon(MainActivity.this, p, icon);
+                }
+            }
+
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 progress.setProgress(newProgress);
@@ -313,15 +412,23 @@ public class MainActivity extends AppCompatActivity {
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
-        applyFullscreen(config.fullscreen());
-        webView.onResume();
+        applyFullscreen(config.fullscreen() || customView != null);
         String url = config.url();
         if (!url.equals(loadedUrl)) loadUrl(url);
         updateLock();
     }
 
+    // 웹 화면은 앱이 완전히 가려졌을 때만 멈춘다. (onPause에서 멈추면 화면 분할이나
+    // 시스템 창이 뜬 것만으로 페이지가 '숨겨짐'이 되어 실시간 접속이 끊길 수 있다.)
+    @Override
+    protected void onStart() {
+        super.onStart();
+        webView.onResume();
+    }
+
     @Override
     protected void onStop() {
+        webView.onPause();
         stoppedAt = SystemClock.elapsedRealtime();
         super.onStop();
     }
@@ -367,6 +474,7 @@ public class MainActivity extends AppCompatActivity {
             locked = true;
         }
         if (locked) {
+            hideCustomView(); // 전체화면 뷰는 잠금 화면보다 위에 있으므로 먼저 걷어낸다
             lockView.setVisibility(View.VISIBLE);
             if (!authInProgress) authenticate();
         } else {
@@ -406,7 +514,6 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        webView.onPause();
         CookieManager.getInstance().flush();
         super.onPause();
     }
@@ -422,14 +529,52 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadUrl(String url) {
+        Config.Profile p = config.activeProfile();
+        String id = p == null ? null : p.id;
+        if (loadedSiteId != null && !loadedSiteId.equals(id)) clearHistoryPending = true;
+        loadedSiteId = id;
         loadedUrl = url;
+        committedUrl = null;
         hideError();
         webView.loadUrl(url);
     }
 
     private void reload() {
         if (errorView.getVisibility() == View.VISIBLE) loadUrl(config.url());
-        else webView.reload();
+        else {
+            committedUrl = null;
+            webView.reload();
+        }
+    }
+
+    private static String withoutFragment(String url) {
+        int i = url.indexOf('#');
+        return i < 0 ? url : url.substring(0, i);
+    }
+
+    private void hideCustomView() {
+        if (customView == null) return;
+        ((ViewGroup) customView.getParent()).removeView(customView);
+        customView = null;
+        customViewCallback.onCustomViewHidden();
+        customViewCallback = null;
+        applyFullscreen(config.fullscreen());
+    }
+
+    private void askHttpAuth(HttpAuthHandler handler, String host, String realm) {
+        View form = getLayoutInflater().inflate(R.layout.dialog_auth, null);
+        EditText user = form.findViewById(R.id.auth_user);
+        EditText password = form.findViewById(R.id.auth_password);
+        String note = config.url().startsWith("https:") ? "" : getString(R.string.auth_insecure);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.auth_title)
+                .setMessage(getString(R.string.auth_msg, realm.isEmpty() ? host : host + " (" + realm + ")", note).trim())
+                .setView(form)
+                .setPositiveButton(R.string.auth_login, (d, w) ->
+                        handler.proceed(user.getText().toString(), password.getText().toString()))
+                .setNegativeButton(R.string.import_cancel, (d, w) -> handler.cancel())
+                .setOnCancelListener(d -> handler.cancel())
+                .show();
     }
 
     private boolean trustDialogShowing;
@@ -467,7 +612,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showError(String detail) {
-        swipe.setRefreshing(false);
         errorDetail.setText(detail);
         errorView.setVisibility(View.VISIBLE);
     }
@@ -575,6 +719,10 @@ public class MainActivity extends AppCompatActivity {
             return true;
         } else if (id == R.id.action_home) {
             loadUrl(config.url());
+            return true;
+        } else if (id == R.id.action_pin) {
+            Config.Profile p = config.activeProfile();
+            if (p != null) Shortcuts.requestPin(this, p);
             return true;
         } else if (id == R.id.action_settings) {
             openSettings();
