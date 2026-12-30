@@ -88,6 +88,13 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 바로가기로 시작한 뒤 앱 아이콘을 누르면 시스템이 이 화면을 하나 더 얹는다.
+        // 웹 화면이 둘이 되면 원격 접속 세션이 서로 끊으므로, 새 화면은 닫고 쓰던 화면을 보여 준다.
+        if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_main);
         EdgeInsets.apply(this);
         setSupportActionBar(findViewById(R.id.toolbar));
@@ -528,7 +535,7 @@ public class MainActivity extends AppCompatActivity {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
         }
-        webView.destroy();
+        if (webView != null) webView.destroy(); // onCreate에서 바로 닫힌 경우에는 없다
         super.onDestroy();
     }
 
