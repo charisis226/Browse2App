@@ -188,13 +188,20 @@ public class Config {
         return p == null ? "" : p.trustedCert;
     }
 
-    /** 현재 사이트의 신뢰 인증서 지문을 저장한다. */
-    public void setTrustedCert(String fingerprint) {
+    /**
+     * 인증서 오류가 났던 바로 그 사이트에 신뢰 지문을 저장한다.
+     * 확인 창이 떠 있는 동안 사이트가 지워졌거나 주소가 바뀌었으면 저장하지 않는다.
+     */
+    public boolean setTrustedCert(String siteId, String host, String fingerprint) {
         List<Profile> l = profiles();
-        if (l.isEmpty()) return;
-        int a = activeIndex();
-        l.get(a).trustedCert = fingerprint == null ? "" : fingerprint;
-        saveProfiles(l, a);
+        for (Profile p : l) {
+            if (p.id.equals(siteId) && p.host.trim().equalsIgnoreCase(host)) {
+                p.trustedCert = fingerprint;
+                saveProfiles(l, activeIndex());
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- 공통 설정 ----

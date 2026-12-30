@@ -27,8 +27,9 @@
 
     <string name="error_renderer">웹 화면이 비정상 종료되었습니다. 다시 시도를 눌러 주세요.</string>
     <string name="auth_title">로그인이 필요합니다</string>
-    <string name="auth_msg">%1$s\n%2$s</string>
-    <string name="auth_insecure">암호화되지 않은 HTTP 연결이라 비밀번호가 그대로 전송됩니다.</string>
+    <string name="auth_realm">서버가 보낸 설명: %1$s</string>
+    <string name="auth_other_host">⚠ 지금 연 사이트와 다른 서버가 요청했습니다. 모르는 서버라면 취소하세요.</string>
+    <string name="auth_insecure">⚠ 암호화되지 않은 연결일 수 있어 비밀번호가 노출될 수 있습니다.</string>
     <string name="auth_user">사용자 이름</string>
     <string name="auth_password">비밀번호</string>
     <string name="auth_login">로그인</string>

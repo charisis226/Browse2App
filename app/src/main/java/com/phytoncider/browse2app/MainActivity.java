@@ -73,6 +73,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean clearHistoryPending;
     /** 이번 로드에서 이미 화면에 나온 문서의 주소 (# 뒤 제외). 아직 없으면 null. */
     private String committedUrl;
+    /** 웹 페이지 때문에 띄운 확인 창(인증서, 로그인). 다른 주소로 바뀌면 닫는다. */
+    private AlertDialog pageDialog;
+    /** 암호화되지 않은 http로 요청이 나간 서버들. (웹 화면의 백그라운드 스레드에서 기록) */
+    private final java.util.Set<String> plainHttpHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** 웹 페이지가 요청한 전체화면(동영상, 원격 화면 등)에 띄운 뷰. 없으면 null. */
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
@@ -258,6 +262,15 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if ("http".equals(u.getScheme()) && u.getHost() != null) {
+                    plainHttpHosts.add(u.getHost().toLowerCase(java.util.Locale.ROOT));
+                }
+                return null; // 가로채지 않고 그대로 보낸다
+            }
+
             /** 공유기·NAS처럼 브라우저 로그인 창(HTTP 인증)을 쓰는 사이트. */
             @Override
             public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
@@ -308,7 +321,7 @@ public class MainActivity extends AppCompatActivity {
                 handler.cancel();
                 if (sameHost && fp != null && error.getUrl().startsWith("https")
                         && view.getUrl() != null) {
-                    askTrustCertificate(error, fp);
+                    askTrustCertificate(ap, error, fp);
                 } else {
                     showError(getString(R.string.error_ssl));
                 }
@@ -529,6 +542,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadUrl(String url) {
+        if (pageDialog != null) {
+            AlertDialog d = pageDialog;
+            pageDialog = null;
+            d.cancel(); // 이전 페이지가 띄운 창에 답한 것이 새 사이트에 적용되지 않게 한다
+        }
         Config.Profile p = config.activeProfile();
         String id = p == null ? null : p.id;
         if (loadedSiteId != null && !loadedSiteId.equals(id)) clearHistoryPending = true;
@@ -565,10 +583,18 @@ public class MainActivity extends AppCompatActivity {
         View form = getLayoutInflater().inflate(R.layout.dialog_auth, null);
         EditText user = form.findViewById(R.id.auth_user);
         EditText password = form.findViewById(R.id.auth_password);
-        String note = config.url().startsWith("https:") ? "" : getString(R.string.auth_insecure);
-        new AlertDialog.Builder(this)
+        StringBuilder msg = new StringBuilder(host);
+        if (!realm.isEmpty()) msg.append('\n').append(getString(R.string.auth_realm, realm));
+        Config.Profile p = config.activeProfile();
+        boolean sameHost = p != null && p.host.trim().equalsIgnoreCase(host);
+        if (!sameHost) msg.append("\n\n").append(getString(R.string.auth_other_host));
+        // https 사이트 자신이 요청했고 그 서버로 나간 평문 요청이 없을 때만 경고를 뺀다.
+        if (!sameHost || !"https".equals(p.scheme) || plainHttpHosts.contains(host.toLowerCase(java.util.Locale.ROOT))) {
+            msg.append("\n\n").append(getString(R.string.auth_insecure));
+        }
+        pageDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.auth_title)
-                .setMessage(getString(R.string.auth_msg, realm.isEmpty() ? host : host + " (" + realm + ")", note).trim())
+                .setMessage(msg)
                 .setView(form)
                 .setPositiveButton(R.string.auth_login, (d, w) ->
                         handler.proceed(user.getText().toString(), password.getText().toString()))
@@ -580,7 +606,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean trustDialogShowing;
 
     /** 인증서 오류가 났을 때 지문을 보여주고, 사용자가 확인하면 그 인증서만 신뢰 목록에 등록한다. */
-    private void askTrustCertificate(SslError error, String fingerprint) {
+    private void askTrustCertificate(Config.Profile site, SslError error, String fingerprint) {
         showError(getString(R.string.error_ssl));
         if (trustDialogShowing) return;
         trustDialogShowing = true;
@@ -593,18 +619,18 @@ public class MainActivity extends AppCompatActivity {
             case SslError.SSL_IDMISMATCH: reason = getString(R.string.ssl_reason_mismatch); break;
             default: reason = getString(R.string.ssl_reason_untrusted); break;
         }
+        final String host = site.host.trim();
         String msg = getString(R.string.trust_msg,
-                reason,
+                site.label() + " (" + host + ")\n" + reason,
                 c.getIssuedTo() == null ? "-" : c.getIssuedTo().getCName(),
                 c.getIssuedBy() == null ? "-" : c.getIssuedBy().getCName(),
                 fingerprint);
 
-        new AlertDialog.Builder(this)
+        pageDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.trust_title)
                 .setMessage(msg)
                 .setPositiveButton(R.string.trust_yes, (d, w) -> {
-                    config.setTrustedCert(fingerprint);
-                    loadUrl(config.url());
+                    if (config.setTrustedCert(site.id, host, fingerprint)) loadUrl(config.url());
                 })
                 .setNegativeButton(R.string.import_cancel, null)
                 .setOnDismissListener(d -> trustDialogShowing = false)
